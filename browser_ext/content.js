@@ -235,8 +235,9 @@
   }
 
   function extractPageDigest() {
-    // 1. 干净标题：优先页面可见 h1，其次清洗后的 document.title
-    const h1 = Array.from(document.querySelectorAll("h1")).find((el) => isVisible(el) && cleanText(el.innerText).length >= 2);
+    // 1. 干净标题：优先小说章节标题 / 可见 h1 / 清洗后的 document.title
+    const h1 = Array.from(document.querySelectorAll("h1, h3.j_chapterName, .chapter-name, [class*='chapter'] h2"))
+      .find((el) => isVisible(el) && cleanText(el.innerText).length >= 2);
     let headline = h1 ? cleanText(h1.innerText) : "";
     const rawTitle = cleanText(document.title || "");
     if (!headline && rawTitle) {
@@ -252,7 +253,8 @@
       pageType = "shopping";
     } else if (document.querySelector("video") && /(播放|弹幕|合集|UP主|观看)/.test(bodyTextSample)) {
       pageType = "video";
-    } else if (document.querySelector("article") || document.querySelectorAll("main p, article p, .article p, .content p").length >= 3) {
+    } else if (document.querySelector(".read-content, .content-wrap, #chapter-content, article") ||
+        document.querySelectorAll("main p, article p, .article p, .content p, .read-content p").length >= 3) {
       pageType = "article";
     } else if (document.querySelectorAll("form input:not([type='hidden'])").length >= 3) {
       pageType = "form";
@@ -260,10 +262,12 @@
       pageType = "search_results";
     }
 
-    // 3. 提炼正文核心片段（排除导航/页脚/侧边栏/广告/纯链接）
+    // 3. 提炼正文核心片段（优先 AI 对话最新回答或小说正文区，剔除广告/导航/页脚杂音）
     const rootCandidate =
+      document.querySelector(".read-content, .content-wrap, #chapter-content, [data-type='chapter-content'], main .content") ||
       document.querySelector("article, [role='main'], main, #article, .article-content, .post-content, #content") ||
       document.body;
+    const NOVEL_UI_NOISE_RE = /^(?:手机扫码|加入书架|投票推荐|本章未完|点击下一页|上一章|下一章|章节目录|温馨提示|作者有话说|推荐票|月票|打赏|举报)/;
     const paragraphs = [];
     const seenPara = new Set();
     let totalChars = 0;
@@ -271,12 +275,12 @@
     if (rootCandidate) {
       const blocks = rootCandidate.querySelectorAll("h1, h2, h3, p, blockquote, [data-sb-card], .summary, .abstract, .lead, li");
       for (const el of blocks) {
-        if (totalChars >= 2200 || paragraphs.length >= 22) break;
+        if (totalChars >= 2400 || paragraphs.length >= 24) break;
         if (!isVisible(el)) continue;
         if (el.closest("nav, footer, header, [data-ad], [data-promo], .sb-zone-badge")) continue;
         const txt = cleanText(el.innerText || "");
-        if (txt.length < 8 || txt.length > 360) continue;
-        if (CHROME_NOISE_RE.test(txt)) continue;
+        if (txt.length < 6 || txt.length > 420) continue;
+        if (CHROME_NOISE_RE.test(txt) || NOVEL_UI_NOISE_RE.test(txt)) continue;
         if (seenPara.has(txt)) continue;
         seenPara.add(txt);
         paragraphs.push(txt);
@@ -337,6 +341,43 @@
       window.scrollTo({ left: origX, top: origY, behavior: "instant" });
     }
     return { swept: steps > 0, steps, has_horizontal: hasH, has_vertical: hasV };
+  }
+
+  function detectTraps() {
+    const alerts = [];
+    const seen = new Set();
+    const TRAP_CHECKBOX_RE = /(自动续费|连续包月|连续包季|连续包年|免密支付|到期自动扣款|默认开通|同时开通会员|赠送保险|同意投保)/;
+    const TRAP_BTN_RE = /(高速下载器|安全下载器|极速安装器|您的电脑已中毒|立即清理病毒|一键领取百万)/;
+
+    // 1. 检测默认勾选的自动续费 / 搭售勾选框
+    const checkboxes = document.querySelectorAll("input[type='checkbox']");
+    for (const cb of checkboxes) {
+      if (!cb.checked || !isVisible(cb)) continue;
+      const host = cb.closest("label, div, p, li, span") || cb.parentElement;
+      const txt = cleanText(host ? host.innerText : cb.getAttribute("aria-label") || "");
+      if (txt && TRAP_CHECKBOX_RE.test(txt)) {
+        const msg = `页面上有一个默认勾上的选项：${txt.slice(0, 48)}`;
+        if (!seen.has(msg)) {
+          seen.add(msg);
+          alerts.push(msg);
+        }
+      }
+    }
+
+    // 2. 检测常见诱导下载/虚假中病毒提示按钮
+    const btns = document.querySelectorAll("a, button, [role='button']");
+    for (const b of btns) {
+      if (!isVisible(b)) continue;
+      const txt = cleanText(b.innerText || b.getAttribute("aria-label") || "");
+      if (txt && txt.length <= 40 && TRAP_BTN_RE.test(txt)) {
+        const msg = `页面里发现疑似诱导按钮“${txt}”，请谨慎点击`;
+        if (!seen.has(msg)) {
+          seen.add(msg);
+          alerts.push(msg);
+        }
+      }
+    }
+    return alerts.slice(0, 4);
   }
 
   async function scanPage(params) {
@@ -538,6 +579,7 @@
     }
 
     const digest = extractPageDigest();
+    const riskAlerts = detectTraps();
 
     return {
       ok: true,
@@ -545,6 +587,7 @@
       headline: digest.headline,
       page_type: digest.page_type,
       key_paragraphs: digest.key_paragraphs,
+      risk_alerts: riskAlerts,
       url: location.href,
       domain,
       filtered_count: filteredCount,
@@ -647,6 +690,199 @@
     return { ok: true, verified_change: verified };
   }
 
+  function clickByText(params) {
+    const q = cleanText(params.text_query || "").toLowerCase();
+    if (!q) return { ok: false, error: "没指定要点哪个文字链接或按钮。" };
+
+    const candidates = Array.from(
+      document.querySelectorAll(
+        "a[href], button, [role='button'], [role='link'], [role='tab'], input[type='submit'], summary, h2 a, h3 a"
+      )
+    ).filter((n) => isVisible(n) && !n.closest(".sb-zone-badge"));
+
+    let bestEl = null;
+    let bestScore = 0;
+    let bestText = "";
+
+    for (const el of candidates) {
+      const t = cleanText(el.innerText || el.value || el.getAttribute("aria-label") || el.title || "");
+      if (!t || t.length > 90) continue;
+      const tl = t.toLowerCase();
+      let sc = 0;
+      if (tl === q) sc = 1.0;
+      else if (tl.includes(q)) sc = 0.86 + 0.1 * (q.length / Math.max(tl.length, 1));
+      else if (q.includes(tl) && tl.length >= 2) sc = 0.72;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestEl = el;
+        bestText = t;
+      }
+    }
+
+    if (!bestEl) {
+      return { ok: false, error: `在当前网页的可点击链接和按钮里没找到“${params.text_query}”。` };
+    }
+
+    if (params.preview_only) {
+      return {
+        ok: true,
+        text: bestText,
+        x_ratio: xRatioOf(bestEl),
+        sensitive: SENSITIVE_RE.test(bestText),
+        href: bestEl.getAttribute("href") || "",
+      };
+    }
+
+    const beforeUrl = location.href;
+    const beforeTitle = document.title;
+    const anchor = bestEl.closest ? bestEl.closest("a[href]") : null;
+    if (anchor && anchor.getAttribute("target") === "_blank") {
+      anchor.removeAttribute("target");
+    }
+    bestEl.scrollIntoView({ behavior: "instant", block: "center" });
+    bestEl.focus && bestEl.focus();
+    bestEl.click();
+    return {
+      ok: true,
+      clicked_text: bestText,
+      x_ratio: xRatioOf(bestEl),
+      before_url: beforeUrl,
+      before_title: beforeTitle,
+    };
+  }
+
+  async function fillInputByHint(params) {
+    const val = String(params.text || "");
+    const hint = cleanText(params.input_hint || "").toLowerCase();
+    const submit = params.submit !== false;
+    if (!val) return { ok: false, error: "输入内容不能为空。" };
+
+    // 支持传统 input / textarea 与 Gemini / ChatGPT / DeepSeek 富文本 contenteditable 编辑区
+    const inputs = Array.from(
+      document.querySelectorAll(
+        "textarea, input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='button']), [contenteditable='true'], [role='textbox']"
+      )
+    ).filter((el) => isVisible(el));
+
+    if (!inputs.length) {
+      return { ok: false, error: "当前网页上没找到可以打字的输入框。" };
+    }
+
+    let target = null;
+    if (hint) {
+      for (const el of inputs) {
+        const meta = cleanText(
+          `${el.placeholder || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("data-placeholder") || ""} ${el.innerText || ""}`
+        ).toLowerCase();
+        if (meta.includes(hint)) {
+          target = el;
+          break;
+        }
+      }
+    }
+    if (!target) {
+      // 默认挑最宽最像主对话框/搜索框的可见输入区
+      target = inputs.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+    }
+
+    target.scrollIntoView({ behavior: "instant", block: "center" });
+    target.focus();
+
+    if (target.matches("input, textarea")) {
+      const proto = target.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(target, val);
+      else target.value = val;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.dispatchEvent(new Event("change", { bubbles: true }));
+    } else {
+      // contenteditable 富文本输入（兼容 Angular/React/Gemini RichTextEditor）
+      target.textContent = "";
+      try {
+        document.execCommand("selectAll", false, null);
+        document.execCommand("insertText", false, val);
+      } catch {}
+      if (!target.textContent || !target.textContent.includes(val)) {
+        target.textContent = val;
+      }
+      target.dispatchEvent(new InputEvent("input", { bubbles: true, data: val, inputType: "insertText" }));
+      target.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    let submitted = false;
+    if (submit) {
+      await sleepMs(160);
+      const form = target.closest("form");
+      const sendBtn =
+        (form && form.querySelector("button[type='submit'], button.send-button, input[type='submit']")) ||
+        Array.from(document.querySelectorAll("button, [role='button']")).find((b) => {
+          if (!isVisible(b) || b.disabled || b.getAttribute("aria-disabled") === "true") return false;
+          const t = cleanText(b.getAttribute("aria-label") || b.innerText || b.title || b.className || "");
+          return /(发送|提交|搜索|ask|send|submit|search|提问|send-button)/i.test(t) && !/停止|stop|cancel|关闭|close/i.test(t);
+        });
+      if (sendBtn) {
+        sendBtn.click();
+        submitted = true;
+      } else {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+        target.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+        target.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+        if (form) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        submitted = true;
+      }
+    }
+
+    return {
+      ok: true,
+      entered_text: val.slice(0, 60),
+      submitted,
+      x_ratio: xRatioOf(target),
+    };
+  }
+
+  function readAiReply() {
+    const selectors = [
+      "model-response message-content",
+      "model-response .model-response-text",
+      "model-response",
+      "[data-message-author-role='assistant']",
+      "[data-message-author-role='model']",
+      ".markdown-body",
+      ".ds-markdown",
+      "main article",
+    ];
+    let nodes = [];
+    for (const sel of selectors) {
+      const found = Array.from(document.querySelectorAll(sel)).filter((n) => isVisible(n) && cleanText(n.innerText).length >= 2);
+      if (found.length) {
+        nodes = found;
+        break;
+      }
+    }
+    const stopBtn = Array.from(document.querySelectorAll("button, [role='button']")).find((b) => {
+      if (!isVisible(b)) return false;
+      const t = cleanText(b.getAttribute("aria-label") || b.innerText || b.title || "");
+      return /(stop\s*generating|stop\s*response|停止回答|停止生成|终止生成)/i.test(t);
+    });
+    const isStreaming = Boolean(stopBtn || document.querySelector("[aria-busy='true'], .streaming, .loading-indicator"));
+    if (!nodes.length) {
+      return { ok: true, is_streaming: isStreaming, text: "", paragraphs: [] };
+    }
+    const last = nodes[nodes.length - 1];
+    const paras = Array.from(last.querySelectorAll("p, li, h2, h3, blockquote"))
+      .filter((el) => isVisible(el) && !el.closest("button, [role='button']"))
+      .map((el) => cleanText(el.innerText))
+      .filter((t) => t.length >= 2);
+    const fullText = cleanText(paras.length ? paras.join(" ") : last.innerText);
+    return {
+      ok: true,
+      is_streaming: isStreaming,
+      reply_count: nodes.length,
+      text: fullText.slice(0, 2600),
+      paragraphs: paras.slice(0, 24),
+    };
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     (async () => {
       try {
@@ -655,6 +891,18 @@
         else if (msg.cmd === "read_zone") res = readZone(msg.params || {});
         else if (msg.cmd === "inspect_target") res = inspectTarget(msg.params || {});
         else if (msg.cmd === "act_zone") res = actZone(msg.params || {});
+        else if (msg.cmd === "click_text") res = clickByText(msg.params || {});
+        else if (msg.cmd === "fill_input") res = await fillInputByHint(msg.params || {});
+        else if (msg.cmd === "read_ai_reply") res = readAiReply();
+        else if (msg.cmd === "navigate_url") {
+          const rawUrl = String((msg.params || {}).url || "").trim();
+          if (rawUrl) {
+            setTimeout(() => { location.href = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`; }, 40);
+            res = { ok: true, navigating: true };
+          } else {
+            res = { ok: false, error: "缺少跳转网址" };
+          }
+        }
         else res = { ok: false, error: `未知指令: ${msg.cmd}` };
         sendResponse(res);
       } catch (err) {

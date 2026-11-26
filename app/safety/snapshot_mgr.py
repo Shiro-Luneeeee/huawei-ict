@@ -137,7 +137,7 @@ class SnapshotManager:
         """弹出最近一条操作快照并执行无损恢复 + 真实核验。"""
         with self._lock:
             if not self._stack:
-                return False, "当前没有可撤回的操作快照。"
+                return False, "目前没有可以撤回的改动呢。"
             entry = self._stack.pop()
             self._save_stack()
 
@@ -146,34 +146,34 @@ class SnapshotManager:
                 orig = Path(entry.original_path)
                 bak = Path(entry.backup_path)
                 if not bak.exists():
-                    return False, f"快照备份文件缺失，无法撤回：{entry.description}"
+                    return False, f"找不见刚才那份原文件备份了，这次没法自动退回。"
                 orig.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(bak, orig)
                 # 核验文件大小一致
                 if orig.exists() and orig.stat().st_size == bak.stat().st_size:
-                    msg = f"已无损撤回：{entry.description}，文件《{orig.name}》已恢复原状。"
+                    msg = f"好嘞，已经帮你撤回刚才那一步啦，文件《{orig.name}》已经恢复成原来的样子。"
                 else:
-                    return False, f"文件恢复后校验不一致：{orig.name}"
+                    return False, f"文件恢复之后对照了一下大小没对上，建议你再检查一下《{orig.name}》。"
 
             elif entry.kind == "file_created":
                 orig = Path(entry.original_path)
                 if orig.exists():
                     orig.unlink()
-                msg = f"已撤回新建文件：{orig.name}。"
+                msg = f"好嘞，已经把刚才新建的文件《{orig.name}》撤回删掉啦。"
 
             elif entry.kind == "web_action":
                 if self._web_undo_hook:
                     msg = self._web_undo_hook(entry.meta)
                 else:
-                    msg = f"已标记撤回网页记录：{entry.description}。"
+                    msg = f"好嘞，已经帮你退回上一步网页状态啦。"
 
             elif entry.kind == "window_scale":
                 if self._window_undo_hook:
                     msg = self._window_undo_hook(entry.meta)
                 else:
-                    msg = f"已恢复窗口缩放：{entry.description}。"
+                    msg = f"好嘞，窗口大小已经恢复原样啦。"
             else:
-                msg = f"已撤回：{entry.description}。"
+                msg = f"好嘞，已经帮你撤回上一步啦。"
 
             self.bus.emit("snapshot_updated", count=self.count(), latest=f"已撤回 {entry.description}")
             return True, msg

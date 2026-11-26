@@ -36,6 +36,7 @@ class AudioEngine:
         buzz_volume: float = 0.72,
         wait_pulse_interval: float = 1.45,
         watchdog_interval: float = 3.0,
+        output_device_query: str = "",
     ) -> None:
         self.bus = event_bus
         self.sr = sample_rate
@@ -44,6 +45,7 @@ class AudioEngine:
         self.buzz_volume = float(buzz_volume)
         self.wait_pulse_interval = float(wait_pulse_interval)
         self.watchdog_interval = float(watchdog_interval)
+        self.output_device_query = (output_device_query or "").strip()
 
         self.synth = HapticSynthesizer(sample_rate=self.sr)
 
@@ -107,6 +109,11 @@ class AudioEngine:
 
     def _query_default_output_info(self) -> Tuple[Optional[int], str]:
         try:
+            if self.output_device_query:
+                ql = self.output_device_query.lower()
+                for idx, d in enumerate(sd.query_devices()):
+                    if d.get("max_output_channels", 0) >= 2 and ql in str(d.get("name", "")).lower():
+                        return int(idx), str(d.get("name", "指定输出设备"))
             default_out = sd.default.device[1]
             if default_out is None or default_out < 0:
                 info = sd.query_devices(kind="output")
@@ -120,7 +127,7 @@ class AudioEngine:
         self._close_stream()
         dev_idx, dev_name = self._query_default_output_info()
         try:
-            self._stream = sd.OutputStream(
+            kwargs = dict(
                 samplerate=self.sr,
                 blocksize=self.blocksize,
                 channels=2,
@@ -128,6 +135,9 @@ class AudioEngine:
                 latency="low",
                 callback=self._audio_callback,
             )
+            if dev_idx is not None:
+                kwargs["device"] = dev_idx
+            self._stream = sd.OutputStream(**kwargs)
             self._stream.start()
             self._active_device_name = dev_name
             logger.info("音频引擎已启动，输出设备：%s (index=%s)", dev_name, dev_idx)
@@ -260,6 +270,15 @@ class AudioEngine:
             self.enqueue_speech_pcm(seg.pcm, text=seg.text, pan=seg.pan, record_history=False, is_reply=False)
             self.bus.emit("speech_text", text=seg.text, pan=round(seg.pan, 2), replayed=True)
         return seg
+
+    def set_last_reply(self, text: str, pan: float, pcm_chunks: List[np.ndarray]) -> None:
+        """将按自然短句分段合成的多段音频合并记为完整上一条回答，供“再说一遍”整段重播。"""
+        valid = [c.astype(np.float32, copy=False) for c in pcm_chunks if c is not None and len(c) > 0]
+        if not valid or not text:
+            return
+        merged = valid[0] if len(valid) == 1 else np.concatenate(valid, axis=0)
+        with self._lock:
+            self._last_reply_segment = SpokenSegment(text=strip_emoji(text), pan=pan, pcm=merged)
 
     def replay_segment(self, delta: int) -> Optional[SpokenSegment]:
         """响应侧面滚轮（Alt+Up / Alt+Down）重听上一段或切下一段。"""

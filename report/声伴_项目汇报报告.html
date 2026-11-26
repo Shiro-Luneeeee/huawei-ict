@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>声伴 · 视障电脑交互助手项目汇报</title>
+<style>
+  /* 离线黄金衬线三剑客：Cormorant Garamond (112% + 独立斜体) · Cinzel · Noto Serif SC */
+  @font-face {
+    font-family: 'Cormorant Garamond';
+    src: url('file:///C:/work/easypub-parchment-ui/typefaces/CormorantGaramond-VF-latin-ext.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    size-adjust: 112%;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'Cormorant Garamond';
+    src: url('file:///C:/work/easypub-parchment-ui/typefaces/CormorantGaramond-VF-latin.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    size-adjust: 112%;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: 'Cormorant Garamond Italic';
+    src: url('file:///C:/work/easypub-parchment-ui/typefaces/CormorantGaramond-Italic-VF-latin-ext.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    size-adjust: 112%;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'Cormorant Garamond Italic';
+    src: url('file:///C:/work/easypub-parchment-ui/typefaces/CormorantGaramond-Italic-VF-latin.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    size-adjust: 112%;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: 'Cinzel';
+    src: url('file:///C:/work/easypub-parchment-ui/typefaces/Cinzel-VF-latin-ext.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'Cinzel';
+    src: url('file:///C:/work/easypub-parchment-ui/typefaces/Cinzel-VF-latin.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: 'Noto Serif SC';
+    src: url('file:///C:/work/easypub-parchment-ui/fonts/NotoSerifSC-VF.ttf') format('truetype');
+    font-weight: 200 900;
+    font-style: normal;
+  }
+
+  /* U07 银盐黑白 · 铂金画册（65% 精简高呼吸留白版式） */
+  :root {
+    --paper: #FFFFFF;
+    --plate: #F7F6F3;
+    --slot: #EEEDE9;
+    --dark: #181817;
+    --ink-main: #161615;
+    --ink-body: #323230;
+    --ink-muted: #666561;
+    --ink-faint: #91908B;
+    --accent: #1D1D1C;
+    --silver: #8C8C88;
+    --rule: #C8C7C2;
+    --rule-soft: #E1E0DB;
+    --sem-ok: #4A5E52;
+    --sem-warn: #7A6746;
+    --sem-err: #7D4545;
+    --r: 5px;
+    --font-body: 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
+    --font-italic: 'Cormorant Garamond Italic', 'Noto Serif SC', Georgia, serif;
+    --font-display: 'Cinzel', 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html, body {
+    background: #E8E7E2;
+    color: var(--ink-body);
+    font-family: var(--font-body);
+    font-weight: 520;
+    line-height: 1.84;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    background: var(--paper);
+    margin: 0 auto;
+    padding: 16mm 19.5mm 15mm 19.5mm;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+  .page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  /* 顶部极简眉批线 */
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 3mm;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 6.5mm;
+    flex-shrink: 0;
+  }
+  .eyebrow {
+    font-family: var(--font-display);
+    font-size: 10.8px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+  }
+  .header-meta {
+    font-family: var(--font-italic);
+    font-size: 12px;
+    color: var(--ink-faint);
+    letter-spacing: 0.04em;
+  }
+
+  /* 页面主体：舒朗纵向均衡 */
+  .page-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6mm;
+  }
+
+  /* 页脚 */
+  .page-footer {
+    margin-top: 6mm;
+    padding-top: 2.8mm;
+    border-top: 1px solid var(--rule-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+    font-size: 11.2px;
+    color: var(--ink-faint);
+  }
+  .page-num {
+    font-family: var(--font-display);
+    font-size: 11.2px;
+    letter-spacing: 0.16em;
+    color: var(--ink-muted);
+  }
+
+  /* 首页抬头块 */
+  .hero-block {
+    padding-bottom: 5.5mm;
+    border-bottom: 1px solid var(--rule);
+  }
+  .hero-kicker {
+    font-family: var(--font-display);
+    font-size: 10.8px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    color: var(--ink-muted);
+    margin-bottom: 2.8mm;
+  }
+  .hero-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8mm;
+    margin-bottom: 3.8mm;
+  }
+  .hero-title {
+    font-size: 31px;
+    font-weight: 700;
+    color: var(--ink-main);
+    letter-spacing: 0.04em;
+    line-height: 1.22;
+  }
+  .hero-submark {
+    font-family: var(--font-italic);
+    font-size: 14px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .positioning-bar {
+    display: flex;
+    align-items: baseline;
+    gap: 3.8mm;
+    padding: 3.2mm 4.4mm;
+    background: var(--plate);
+    border-left: 3px solid var(--dark);
+    border-radius: 0 var(--r) var(--r) 0;
+  }
+  .pos-label {
+    font-family: var(--font-display);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .pos-text {
+    font-size: 15.2px;
+    font-weight: 620;
+    color: var(--ink-main);
+    line-height: 1.5;
+  }
+
+  /* 章节与小节标题 */
+  .chapter-head {
+    display: flex;
+    align-items: baseline;
+    gap: 3.4mm;
+    margin-bottom: 3mm;
+  }
+  .roman {
+    font-family: var(--font-display);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--silver);
+    flex-shrink: 0;
+  }
+  h2 {
+    font-size: 23px;
+    font-weight: 680;
+    color: var(--ink-main);
+    line-height: 1.28;
+    letter-spacing: 0.015em;
+  }
+  h3 {
+    font-size: 16.2px;
+    font-weight: 650;
+    color: var(--ink-main);
+    line-height: 1.4;
+    margin-bottom: 2.4mm;
+    letter-spacing: 0.01em;
+  }
+
+  p {
+    font-size: 14.6px;
+    line-height: 1.86;
+    color: var(--ink-body);
+    text-align: justify;
+  }
+  p + p {
+    margin-top: 3mm;
+  }
+  .lead-prose p {
+    font-size: 14.8px;
+    line-height: 1.88;
+  }
+  .num-latin {
+    font-family: var(--font-italic);
+    font-weight: 600;
+    color: var(--ink-main);
+  }
+  strong {
+    font-weight: 660;
+    color: var(--ink-main);
+  }
+
+  /* 印版细线序号条目组 */
+  .entry-stack {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    border-top: 1px solid var(--rule);
+  }
+  .entry-row {
+    display: grid;
+    grid-template-columns: 9.2mm 1fr;
+    gap: 3.2mm;
+    padding: 3.8mm 0;
+    border-bottom: 1px solid var(--rule-soft);
+    align-items: baseline;
+  }
+  .entry-row:last-child {
+    border-bottom: 1px solid var(--rule);
+  }
+  .entry-idx {
+    font-family: var(--font-display);
+    font-size: 12.6px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+    padding-top: 1px;
+  }
+  .entry-body {
+    font-size: 14.5px;
+    line-height: 1.82;
+    color: var(--ink-body);
+    text-align: justify;
+  }
+  .entry-lead {
+    font-weight: 660;
+    color: var(--ink-main);
+    margin-right: 0.25em;
+  }
+
+  /* 精炼双栏说明块 */
+  .two-col-band {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7.5mm;
+    padding-top: 4.5mm;
+    border-top: 1px solid var(--rule);
+  }
+  .col-pane {
+    position: relative;
+  }
+  .col-pane + .col-pane {
+    padding-left: 7.5mm;
+    border-left: 1px solid var(--rule-soft);
+    margin-left: -7.5mm;
+  }
+  .col-pane p {
+    font-size: 14.3px;
+    line-height: 1.84;
+  }
+
+  /* 定制矢量图框（U07 精密光学标画板） */
+  .figure-plate {
+    background: var(--plate);
+    border: 1px solid var(--rule);
+    border-radius: var(--r);
+    padding: 4.2mm 4.6mm 3.6mm 4.6mm;
+    position: relative;
+  }
+  .figure-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 2.4mm;
+    padding-bottom: 2mm;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .figure-title {
+    font-size: 13.6px;
+    font-weight: 650;
+    color: var(--ink-main);
+    letter-spacing: 0.02em;
+  }
+  .figure-code {
+    font-family: var(--font-display);
+    font-size: 10.2px;
+    letter-spacing: 0.16em;
+    color: var(--ink-faint);
+  }
+  .figure-plate svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .figure-caption {
+    margin-top: 2.4mm;
+    font-size: 12.2px;
+    line-height: 1.56;
+    color: var(--ink-muted);
+  }
+
+  /* 表格外壳 */
+  .table-shell {
+    border: 1px solid var(--rule);
+    border-radius: var(--r);
+    overflow: hidden;
+    background: var(--paper);
+  }
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+  }
+  thead th {
+    background: var(--dark);
+    color: #F4F3EF;
+    font-size: 13.6px;
+    font-weight: 620;
+    text-align: left;
+    padding: 3.4mm 4mm;
+    letter-spacing: 0.04em;
+    border-right: 1px solid #2E2E2C;
+  }
+  thead th:last-child {
+    border-right: none;
+  }
+  tbody td {
+    font-size: 14px;
+    line-height: 1.78;
+    color: var(--ink-body);
+    padding: 4.6mm 4mm;
+    vertical-align: top;
+    border-top: 1px solid var(--rule-soft);
+    border-right: 1px solid var(--rule-soft);
+    text-align: justify;
+  }
+  tbody td:last-child {
+    border-right: none;
+  }
+  tbody tr:nth-child(even) td {
+    background: var(--plate);
+  }
+  .td-key {
+    font-weight: 660;
+    color: var(--ink-main);
+    text-align: left;
+    line-height: 1.55;
+  }
+  .td-sub {
+    display: block;
+    margin-top: 1mm;
+    font-size: 12.1px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  /* 收束批注框 */
+  .closing-note {
+    padding: 4.4mm 5mm;
+    background: var(--plate);
+    border-left: 3px solid var(--dark);
+    border-radius: 0 var(--r) var(--r) 0;
+  }
+  .closing-note h3 {
+    font-size: 15.4px;
+    margin-bottom: 1.8mm;
+  }
+  .closing-note p {
+    font-size: 14.3px;
+    line-height: 1.82;
+  }
+
+  @media print {
+    html, body { background: #FFFFFF; }
+    .page { margin: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1 ==================== -->
+<section class="page">
+  <header class="page-header">
+    <span class="eyebrow">SHENGBAN · PROJECT BRIEF</span>
+    <span class="header-meta">Desktop Accessibility &amp; Multimodal Control</span>
+  </header>
+
+  <main class="page-main">
+    <div class="hero-block">
+      <div class="hero-kicker">I · OVERVIEW &amp; ARCHITECTURE</div>
+      <div class="hero-title-row">
+        <h1 class="hero-title">声伴 · 视障电脑交互助手</h1>
+        <span class="hero-submark">Project Report</span>
+      </div>
+      <div class="positioning-bar">
+        <span class="pos-label">PROJECT POSITIONING</span>
+        <span class="pos-text">面向视障群体的本地优先语音交互与桌面操作助手。</span>
+      </div>
+    </div>
+
+    <div class="lead-prose">
+      <div class="chapter-head">
+        <span class="roman">I</span>
+        <h2>停在屏幕门外</h2>
+      </div>
+      <p>对看不见屏幕的人来说，用电脑最发紧的时刻，是按完键后的几秒死寂——话递出去没回响，分不清是没听清、在加载，还是被弹窗挡在门外。</p>
+      <p>明眼人扫一眼就能略过广告直奔正文，传统读屏却只能从左上角逐字念。买包抽纸要按几十次方向键，摸到结算也心里没底。先把日常消遣用顺手，视障者才谈得上做案头工作。</p>
+    </div>
+
+    <div class="figure-plate">
+      <div class="figure-head">
+        <span class="figure-title">图 1 · 整机信号通路与毫秒级中断纵剖</span>
+        <span class="figure-code">FIG. 01 · SYSTEM CROSS-SECTION</span>
+      </div>
+      <svg viewBox="0 0 680 258" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="声伴整机信号与中断纵剖图">
+        <g stroke="#8C8C88" stroke-width="0.9" fill="none">
+          <path d="M4,12 L4,4 L12,4 M668,4 L676,4 L676,12 M4,246 L4,254 L12,254 M668,254 L676,254 L676,246"/>
+        </g>
+
+        <line x1="20" y1="24" x2="650" y2="24" stroke="#7D4545" stroke-width="1.4" stroke-dasharray="5,3"/>
+        <circle cx="20" cy="24" r="3.4" fill="#7D4545"/>
+        <polygon points="648,20.5 656,24 648,27.5" fill="#7D4545"/>
+        <rect x="132" y="12" width="416" height="24" rx="3" fill="#F7F6F3" stroke="#7D4545" stroke-width="0.9"/>
+        <text x="340" y="28" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="11.2" font-weight="620" fill="#7D4545">毫秒级急停中断轨 · 截断语音 · 中止云端会话 · 撤手停鼠标</text>
+
+        <line x1="254" y1="36" x2="254" y2="62" stroke="#7D4545" stroke-width="0.9" stroke-dasharray="2.5,2.5"/>
+        <line x1="432" y1="36" x2="432" y2="62" stroke="#7D4545" stroke-width="0.9" stroke-dasharray="2.5,2.5"/>
+        <line x1="600" y1="36" x2="600" y2="62" stroke="#7D4545" stroke-width="0.9" stroke-dasharray="2.5,2.5"/>
+
+        <rect x="16" y="62" width="144" height="162" rx="4" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.2"/>
+        <rect x="16" y="62" width="144" height="24" rx="4" fill="#181817"/>
+        <rect x="16" y="80" width="144" height="6" fill="#181817"/>
+        <text x="88" y="78" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="12" font-weight="620" fill="#F4F3EF">触觉与声学入口</text>
+
+        <rect x="26" y="96" width="124" height="32" rx="3" fill="#F7F6F3" stroke="#C8C7C2" stroke-width="0.85"/>
+        <circle cx="38" cy="112" r="4.5" fill="none" stroke="#1D1D1C" stroke-width="1.2"/>
+        <text x="50" y="109" font-family="'Noto Serif SC', serif" font-size="11" font-weight="620" fill="#161615">凹坑键 / 空格</text>
+        <text x="50" y="122" font-family="'Noto Serif SC', serif" font-size="9.6" fill="#666561">按住收声 · 松手发送</text>
+
+        <rect x="26" y="135" width="124" height="32" rx="3" fill="#F7F6F3" stroke="#C8C7C2" stroke-width="0.85"/>
+        <line x1="33" y1="151" x2="43" y2="151" stroke="#1D1D1C" stroke-width="1.6"/>
+        <text x="50" y="148" font-family="'Noto Serif SC', serif" font-size="11" font-weight="620" fill="#161615">滚轮与凸点键</text>
+        <text x="50" y="161" font-family="'Noto Serif SC', serif" font-size="9.6" fill="#666561">切段调速 · 双击撤回</text>
+
+        <rect x="26" y="174" width="124" height="40" rx="3" fill="#EEEDE9" stroke="#C8C7C2" stroke-width="0.85"/>
+        <text x="88" y="191" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="11" font-weight="620" fill="#161615">双耳声场 × LRA</text>
+        <text x="88" y="205" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.6" fill="#666561">本地听写 · 低频触感</text>
+
+        <line x1="160" y1="138" x2="174" y2="138" stroke="#1D1D1C" stroke-width="1.25"/>
+        <polygon points="173,134.8 179,138 173,141.2" fill="#1D1D1C"/>
+
+        <rect x="180" y="62" width="148" height="162" rx="4" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.2"/>
+        <rect x="180" y="62" width="148" height="24" rx="4" fill="#181817"/>
+        <rect x="180" y="80" width="148" height="6" fill="#181817"/>
+        <text x="254" y="78" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="12" font-weight="620" fill="#F4F3EF">本地主控与安全网关</text>
+
+        <text x="192" y="105" font-family="'Noto Serif SC', serif" font-size="11.4" font-weight="640" fill="#161615">零端口命名管道</text>
+        <text x="192" y="119" font-family="'Noto Serif SC', serif" font-size="10" fill="#666561">不暴露网络端口，统一鉴权</text>
+        <line x1="192" y1="127" x2="316" y2="127" stroke="#E1E0DB" stroke-width="0.9"/>
+
+        <text x="192" y="143" font-family="'Noto Serif SC', serif" font-size="11.4" font-weight="640" fill="#7D4545">双震确认硬拦截</text>
+        <text x="192" y="157" font-family="'Noto Serif SC', serif" font-size="10" fill="#666561">付款 · 改档 · 发消息先挂起</text>
+        <line x1="192" y1="165" x2="316" y2="165" stroke="#E1E0DB" stroke-width="0.9"/>
+
+        <text x="192" y="181" font-family="'Noto Serif SC', serif" font-size="11.4" font-weight="640" fill="#161615">快照栈与动作账本</text>
+        <text x="192" y="195" font-family="'Noto Serif SC', serif" font-size="10" fill="#666561">写前备份 · 步数熔断 · 防失忆</text>
+        <text x="192" y="213" font-family="'Cormorant Garamond Italic', serif" font-size="11" fill="#4A5E52">Local First · Code-Level Gate</text>
+
+        <line x1="328" y1="126" x2="345" y2="126" stroke="#1D1D1C" stroke-width="1.25"/>
+        <polygon points="344,122.8 350,126 344,129.2" fill="#1D1D1C"/>
+        <line x1="350" y1="152" x2="333" y2="152" stroke="#8C8C88" stroke-width="1.1" stroke-dasharray="3,2"/>
+        <polygon points="334,148.8 328,152 334,155.2" fill="#8C8C88"/>
+
+        <rect x="351" y="62" width="162" height="162" rx="4" fill="#FFFFFF" stroke="#8C8C88" stroke-width="1.1"/>
+        <rect x="351" y="62" width="162" height="24" rx="4" fill="#EEEDE9"/>
+        <line x1="351" y1="86" x2="513" y2="86" stroke="#C8C7C2" stroke-width="1"/>
+        <text x="432" y="78" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="12" font-weight="640" fill="#161615">热大脑 × 标准 MCP 总线</text>
+
+        <text x="363" y="103" font-family="'Noto Serif SC', serif" font-size="11" font-weight="620" fill="#161615">华为云常驻推理 + 7 套规程</text>
+        <g font-family="'Noto Serif SC', serif" font-size="10.4" fill="#323230">
+          <circle cx="368" cy="121" r="2.4" fill="#1D1D1C"/><text x="378" y="124.5">办公文档与表格服务</text>
+          <line x1="364" y1="131" x2="500" y2="131" stroke="#EEEDE9" stroke-width="0.9"/>
+          <circle cx="368" cy="143" r="2.4" fill="#1D1D1C"/><text x="378" y="146.5">游戏库与系统音控服务</text>
+          <line x1="364" y1="153" x2="500" y2="153" stroke="#EEEDE9" stroke-width="0.9"/>
+          <circle cx="368" cy="165" r="2.4" fill="#1D1D1C"/><text x="378" y="168.5">网页去噪与检索阅读服务</text>
+          <line x1="364" y1="175" x2="500" y2="175" stroke="#EEEDE9" stroke-width="0.9"/>
+          <circle cx="368" cy="187" r="2.4" fill="#1D1D1C"/><text x="378" y="190.5">系统通知与体检伴随服务</text>
+          <line x1="364" y1="197" x2="500" y2="197" stroke="#EEEDE9" stroke-width="0.9"/>
+          <circle cx="368" cy="209" r="2.6" fill="#4A5E52"/><text x="378" y="212.5" fill="#161615" font-weight="620">全景看屏与四级桌面服务</text>
+        </g>
+
+        <line x1="513" y1="142" x2="529" y2="142" stroke="#1D1D1C" stroke-width="1.25"/>
+        <polygon points="528,138.8 534,142 528,145.2" fill="#1D1D1C"/>
+
+        <rect x="535" y="62" width="129" height="162" rx="4" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.2"/>
+        <rect x="535" y="62" width="129" height="24" rx="4" fill="#181817"/>
+        <rect x="535" y="80" width="129" height="6" fill="#181817"/>
+        <text x="599.5" y="78" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="12" font-weight="620" fill="#F4F3EF">电脑执行与核验</text>
+
+        <g font-family="'Noto Serif SC', serif" font-size="10.8" fill="#323230">
+          <text x="548" y="109" font-weight="620" fill="#161615">Ⅰ 协议与明文文件</text>
+          <text x="548" y="133" font-weight="620" fill="#161615">Ⅱ 无障碍控件树</text>
+          <text x="548" y="157" font-weight="620" fill="#161615">Ⅲ 键盘焦点导航</text>
+          <text x="548" y="181" fill="#666561">Ⅳ 全局视觉兜底</text>
+        </g>
+        <line x1="548" y1="192" x2="651" y2="192" stroke="#E1E0DB" stroke-width="0.9"/>
+        <text x="548" y="210" font-family="'Noto Serif SC', serif" font-size="10.6" font-weight="620" fill="#4A5E52">实证回读状态变化</text>
+
+        <path d="M599.5,224 L599.5,241 L88,241 L88,231" fill="none" stroke="#4A5E52" stroke-width="1.2"/>
+        <polygon points="84.8,232 88,225 91.2,232" fill="#4A5E52"/>
+        <rect x="206" y="232" width="268" height="18" rx="2" fill="#F7F6F3"/>
+        <text x="340" y="244.5" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#4A5E52">实时流式进度与核验结果 → 声震人话回传</text>
+      </svg>
+      <p class="figure-caption">主程序常驻本地承接闸门、快照与声震，热大模型驱动五组协议工具，顶部中断轨随时急停全部在途动作。</p>
+    </div>
+
+    <div>
+      <h3>一台插上就能说话的本地助手</h3>
+      <p>声伴由<strong>无屏交互棒</strong>（凹坑说话键、调速滚轮与撤回键，内嵌扬声器与线性马达）、<strong>便携复合 U 盘</strong>和<strong>本地常驻主程序</strong>构成；普通电脑用空格、退出键与回车键即可无损映射手感，并借低频声波还原触感。听写、播报、声震与安全闸门全留本机，热常驻华为云大模型挂接五组标准 MCP 服务与七套规程处理复杂口语。</p>
+    </div>
+  </main>
+
+  <footer class="page-footer">
+    <span>声伴 · 视障电脑交互助手项目汇报</span>
+    <span class="page-num">01 / 05</span>
+  </footer>
+</section>
+
+<!-- ==================== PAGE 2 ==================== -->
+<section class="page">
+  <header class="page-header">
+    <span class="eyebrow">II · ADAPTIVE EXECUTION ENGINE</span>
+    <span class="header-meta">MCP Bus &amp; Four-Tier Degradation</span>
+  </header>
+
+  <main class="page-main">
+    <div class="lead-prose">
+      <div class="chapter-head">
+        <span class="roman">II</span>
+        <h2>插座之外，还得有梯子</h2>
+      </div>
+      <p>把所有软件接进统一协议听起来干脆，但 Windows 桌面并不整齐：文档、浏览器与游戏库有公开接口或明文结构，微信与主流音乐软件却紧闭大门。</p>
+      <p>只靠协议敲不开封闭客户端，全交视觉截屏点鼠标又慢又易偏。声伴对外收口到标准 MCP 总线，对内按开放程度沿四级台阶自适应降落。</p>
+    </div>
+
+    <div class="figure-plate">
+      <div class="figure-head">
+        <span class="figure-title">图 2 · 全局看清与四级自适应降级剖面</span>
+        <span class="figure-code">FIG. 02 · FOUR-TIER EXECUTION LADDER</span>
+      </div>
+      <svg viewBox="0 0 680 282" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="声伴四级自适应降级与全局核验剖面图">
+        <g stroke="#8C8C88" stroke-width="0.9" fill="none">
+          <path d="M4,12 L4,4 L12,4 M668,4 L676,4 L676,12 M4,270 L4,278 L12,278 M668,278 L676,278 L676,270"/>
+        </g>
+
+        <rect x="18" y="12" width="644" height="34" rx="4" fill="#181817"/>
+        <text x="34" y="33" font-family="'Noto Serif SC', serif" font-size="12.5" font-weight="620" fill="#F4F3EF">全局态势感知与真实核验轴</text>
+        <text x="226" y="33" font-family="'Noto Serif SC', serif" font-size="11" fill="#C8C7C2">开局看全窗口与左栏  ·  切页核对标题防串窗  ·  落手后回读文件、音频或画面变化</text>
+
+        <line x1="20" y1="68" x2="20" y2="232" stroke="#C8C7C2" stroke-width="1"/>
+        <polygon points="17.5,230 20,236 22.5,230" fill="#8C8C88"/>
+        <text x="20" y="61" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.2" fill="#4A5E52">高确</text>
+        <text x="20" y="246" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.2" fill="#7D4545">兜底</text>
+
+        <g stroke="#8C8C88" stroke-width="0.95" stroke-dasharray="3,2.5">
+          <line x1="107" y1="46" x2="107" y2="70"/>
+          <line x1="269" y1="46" x2="269" y2="98"/>
+          <line x1="431" y1="46" x2="431" y2="128"/>
+          <line x1="592" y1="46" x2="592" y2="160"/>
+        </g>
+        <g fill="#8C8C88">
+          <polygon points="104,67 107,73 110,67"/>
+          <polygon points="266,95 269,101 272,95"/>
+          <polygon points="428,125 431,131 434,125"/>
+          <polygon points="589,157 592,163 595,157"/>
+        </g>
+
+        <rect x="36" y="74" width="142" height="72" rx="4" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.25"/>
+        <rect x="36" y="74" width="5.5" height="72" rx="2" fill="#181817"/>
+        <text x="50" y="93" font-family="'Cinzel', serif" font-size="10.2" font-weight="600" fill="#8C8C88">TIER 01</text>
+        <text x="98" y="93" font-family="'Noto Serif SC', serif" font-size="11.8" font-weight="650" fill="#161615">协议与明文</text>
+        <text x="50" y="113" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#323230">文档表格 · 游戏清单</text>
+        <text x="50" y="129" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#323230">网页分区 · 通知与音控</text>
+
+        <path d="M178,112 L188,112 L188,136 L193,136" fill="none" stroke="#1D1D1C" stroke-width="1.1"/>
+        <polygon points="192,133 198,136 192,139" fill="#1D1D1C"/>
+
+        <rect x="198" y="102" width="142" height="74" rx="4" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.2"/>
+        <rect x="198" y="102" width="5.5" height="74" rx="2" fill="#4A5E52"/>
+        <text x="212" y="121" font-family="'Cinzel', serif" font-size="10.2" font-weight="600" fill="#8C8C88">TIER 02</text>
+        <text x="260" y="121" font-family="'Noto Serif SC', serif" font-size="11.8" font-weight="650" fill="#161615">无障碍控件树</text>
+        <text x="212" y="140" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#323230">按语义定位目标行</text>
+        <text x="212" y="156" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#323230">滚动接口拉底 · 直触键</text>
+        <text x="212" y="169" font-family="'Cormorant Garamond Italic', serif" font-size="10" fill="#666561">Windows UI Automation</text>
+
+        <path d="M340,142 L350,142 L350,168 L355,168" fill="none" stroke="#1D1D1C" stroke-width="1.1"/>
+        <polygon points="354,165 360,168 354,171" fill="#1D1D1C"/>
+
+        <rect x="360" y="132" width="142" height="74" rx="4" fill="#FFFFFF" stroke="#8C8C88" stroke-width="1.15"/>
+        <rect x="360" y="132" width="5.5" height="74" rx="2" fill="#8C8C88"/>
+        <text x="374" y="151" font-family="'Cinzel', serif" font-size="10.2" font-weight="600" fill="#8C8C88">TIER 03</text>
+        <text x="422" y="151" font-family="'Noto Serif SC', serif" font-size="11.8" font-weight="650" fill="#161615">键盘焦点导航</text>
+        <text x="374" y="170" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#323230">方向键 · 翻页 · 站内搜</text>
+        <text x="374" y="186" font-family="'Noto Serif SC', serif" font-size="10.6" fill="#323230">每步回读当前焦点名</text>
+        <text x="374" y="199" font-family="'Cormorant Garamond Italic', serif" font-size="10" fill="#666561">Tab / End / Ctrl+F + Focus</text>
+
+        <path d="M502,172 L512,172 L512,198 L517,198" fill="none" stroke="#7D4545" stroke-width="1.1"/>
+        <polygon points="516,195 522,198 516,201" fill="#7D4545"/>
+
+        <rect x="522" y="164" width="140" height="72" rx="4" fill="#EEEDE9" stroke="#7D4545" stroke-width="1.1" stroke-dasharray="4,2.5"/>
+        <text x="535" y="183" font-family="'Cinzel', serif" font-size="10.2" font-weight="600" fill="#7D4545">TIER 04</text>
+        <text x="583" y="183" font-family="'Noto Serif SC', serif" font-size="11.8" font-weight="650" fill="#161615">像素保底</text>
+        <text x="535" y="203" font-family="'Noto Serif SC', serif" font-size="10.5" fill="#7D4545">前三层不通才启</text>
+        <text x="535" y="220" font-family="'Noto Serif SC', serif" font-size="10.5" fill="#666561">受步数硬熔断约束</text>
+
+        <line x1="36" y1="250" x2="662" y2="250" stroke="#7D4545" stroke-width="1.15" stroke-dasharray="5,3"/>
+        <circle cx="36" cy="250" r="3" fill="#7D4545"/>
+        <text x="48" y="268" font-family="'Noto Serif SC', serif" font-size="10.8" font-weight="620" fill="#7D4545">硬熔断底线：连续底层盲操作达上限立刻刹车停手，如实汇报原因，绝不无限空滚</text>
+      </svg>
+      <p class="figure-caption">视觉负责顶层全局观测与核验，操作沿四级台阶逐层试探，硬熔断线兜住底线。</p>
+    </div>
+
+    <div class="entry-stack">
+      <div class="entry-row">
+        <span class="entry-idx">01</span>
+        <div class="entry-body"><span class="entry-lead">视觉把关全局，不当主力手。</span>开局看全窗与左栏、切页核标题、落手验结果，把真实画面当作决策依据与验收标尺。</div>
+      </div>
+      <div class="entry-row">
+        <span class="entry-idx">02</span>
+        <div class="entry-body"><span class="entry-lead">开放场景直走协议与明文。</span>游戏库读清单、表格文档直读写、系统消息查通知库、网页去广告编号直达、音控直连媒体接口。</div>
+      </div>
+      <div class="entry-row">
+        <span class="entry-idx">03</span>
+        <div class="entry-body"><span class="entry-lead">封闭软件靠控件树与带眼键盘。</span>优先用 Windows 原生无障碍树定位、拉底并触发行内按键；虚拟化不响应时转每步回读焦点的键盘导航，换用同类客户端同样适用。</div>
+      </div>
+      <div class="entry-row">
+        <span class="entry-idx">04</span>
+        <div class="entry-body"><span class="entry-lead">像素操作垫底并设硬刹车。</span>仅前三层不通的自绘界面才用像素兜底；本地管道计数试探上限，触线立刻熔断停手报因。</div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="page-footer">
+    <span>声伴 · 视障电脑交互助手项目汇报</span>
+    <span class="page-num">02 / 05</span>
+  </footer>
+</section>
+
+<!-- ==================== PAGE 3 ==================== -->
+<section class="page">
+  <header class="page-header">
+    <span class="eyebrow">III · ACOUSTIC &amp; HAPTIC FEEDBACK</span>
+    <span class="header-meta">Five-Beat Haptics &amp; Binaural Spatialization</span>
+  </header>
+
+  <main class="page-main">
+    <div class="lead-prose">
+      <div class="chapter-head">
+        <span class="roman">III</span>
+        <h2>把沉默拆成五拍</h2>
+      </div>
+      <p>看不见加载圆圈的十来秒里，静默会迅速放大焦虑。声伴用物理建模低频谐波合成六种一听即辨的震感，直接监听后台工具执行流，把等待拆成五拍。</p>
+    </div>
+
+    <div class="figure-plate">
+      <div class="figure-head">
+        <span class="figure-title">图 3 · 五拍声震波形时序与双耳声场方位映射</span>
+        <span class="figure-code">FIG. 03 · HAPTIC TIMELINE &amp; BINAURAL MAP</span>
+      </div>
+      <svg viewBox="0 0 680 286" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="声伴五拍声震波形时序与双耳声场方位映射图">
+        <g stroke="#8C8C88" stroke-width="0.9" fill="none">
+          <path d="M4,12 L4,4 L12,4 M668,4 L676,4 L676,12 M4,274 L4,282 L12,282 M668,282 L676,282 L676,274"/>
+        </g>
+
+        <text x="20" y="22" font-family="'Cinzel', serif" font-size="10.2" font-weight="600" letter-spacing="1.4" fill="#666561">A · FIVE-BEAT HAPTIC ENVELOPE TIMELINE</text>
+        <rect x="20" y="30" width="640" height="114" rx="4" fill="#FFFFFF" stroke="#C8C7C2" stroke-width="1"/>
+        <line x1="30" y1="92" x2="650" y2="92" stroke="#E1E0DB" stroke-width="1"/>
+        <line x1="146" y1="36" x2="146" y2="138" stroke="#E1E0DB" stroke-width="0.9" stroke-dasharray="3,3"/>
+        <line x1="296" y1="36" x2="296" y2="138" stroke="#E1E0DB" stroke-width="0.9" stroke-dasharray="3,3"/>
+        <line x1="414" y1="36" x2="414" y2="138" stroke="#E1E0DB" stroke-width="0.9" stroke-dasharray="3,3"/>
+        <line x1="538" y1="36" x2="538" y2="138" stroke="#E1E0DB" stroke-width="0.9" stroke-dasharray="3,3"/>
+
+        <text x="34" y="48" font-family="'Noto Serif SC', serif" font-size="11" font-weight="640" fill="#161615">01 收声回响</text>
+        <path d="M36,92 L44,92 L48,75 L52,109 L56,79 L60,104 L64,88 L68,92 L94,92 Q100,72 105,92 Q110,107 115,92 Q119,83 123,92 L138,92" fill="none" stroke="#1D1D1C" stroke-width="1.5"/>
+        <text x="36" y="131" font-family="'Noto Serif SC', serif" font-size="10" fill="#666561">按下轻震 · 松手提示音</text>
+
+        <text x="158" y="48" font-family="'Noto Serif SC', serif" font-size="11" font-weight="640" fill="#161615">02 等待报幕</text>
+        <path d="M158,92 C168,92 172,73 182,73 C192,73 196,111 206,111 C216,111 220,92 228,92 C238,92 242,73 252,73 C262,73 266,111 276,111 C284,111 286,92 290,92" fill="none" stroke="#666561" stroke-width="1.4"/>
+        <text x="158" y="131" font-family="'Noto Serif SC', serif" font-size="10" fill="#666561">呼吸慢震 · 实步短话</text>
+
+        <text x="308" y="48" font-family="'Noto Serif SC', serif" font-size="11" font-weight="640" fill="#7D4545">03 随叫随停</text>
+        <path d="M308,92 C316,78 324,106 332,92 L338,85 L342,92" fill="none" stroke="#8C8C88" stroke-width="1.2"/>
+        <line x1="344" y1="60" x2="344" y2="117" stroke="#7D4545" stroke-width="1.6"/>
+        <path d="M356,92 L360,77 L364,107 L368,92 L404,92" fill="none" stroke="#7D4545" stroke-width="1.5"/>
+        <text x="308" y="131" font-family="'Noto Serif SC', serif" font-size="10" fill="#7D4545">立即截断 · 短震回应</text>
+
+        <text x="426" y="48" font-family="'Noto Serif SC', serif" font-size="11" font-weight="640" fill="#7D4545">04 双震拦截</text>
+        <path d="M426,92 L434,92 L438,64 L443,120 L448,66 L453,118 L458,92 L474,92 L478,64 L483,120 L488,66 L493,118 L498,92 L528,92" fill="none" stroke="#7D4545" stroke-width="1.65"/>
+        <text x="426" y="131" font-family="'Noto Serif SC', serif" font-size="10" fill="#666561">有力双峰 · 待键放行</text>
+
+        <text x="550" y="48" font-family="'Noto Serif SC', serif" font-size="11" font-weight="640" fill="#4A5E52">05 核验收尾</text>
+        <path d="M550,92 L560,92 L565,70 L570,111 L575,83 L580,92 L602,92" fill="none" stroke="#4A5E52" stroke-width="1.55"/>
+        <path d="M606,92 L612,81 L618,103 L624,81 L630,103 L636,83 L644,92" fill="none" stroke="#8C8C88" stroke-width="1.2" stroke-dasharray="2.5,2"/>
+        <text x="550" y="131" font-family="'Noto Serif SC', serif" font-size="10" fill="#4A5E52">清脆单震 / 异常长震</text>
+
+        <text x="20" y="167" font-family="'Cinzel', serif" font-size="10.2" font-weight="600" letter-spacing="1.4" fill="#666561">B · SCREEN-TO-BINAURAL SPATIAL MAPPING</text>
+
+        <rect x="20" y="177" width="256" height="90" rx="4" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.2"/>
+        <rect x="20" y="177" width="256" height="15" rx="4" fill="#EEEDE9"/>
+        <line x1="20" y1="192" x2="276" y2="192" stroke="#C8C7C2" stroke-width="0.9"/>
+        <circle cx="30" cy="184.5" r="2.1" fill="#8C8C88"/><circle cx="38" cy="184.5" r="2.1" fill="#8C8C88"/><circle cx="46" cy="184.5" r="2.1" fill="#8C8C88"/>
+
+        <rect x="25" y="197" width="76" height="65" rx="2.5" fill="#F7F6F3" stroke="#C8C7C2" stroke-width="0.85"/>
+        <rect x="105" y="197" width="86" height="65" rx="2.5" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="0.95"/>
+        <rect x="195" y="197" width="76" height="65" rx="2.5" fill="#F7F6F3" stroke="#C8C7C2" stroke-width="0.85"/>
+
+        <circle cx="63" cy="211" r="7.5" fill="#666561"/>
+        <text x="63" y="214.5" text-anchor="middle" font-family="'Cinzel', serif" font-size="9.5" font-weight="600" fill="#FFFFFF">L</text>
+        <text x="63" y="234" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="11" font-weight="620" fill="#161615">左侧栏</text>
+        <text x="63" y="250" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.5" fill="#666561">列表 · 导航</text>
+
+        <circle cx="148" cy="211" r="7.5" fill="#181817"/>
+        <text x="148" y="214.5" text-anchor="middle" font-family="'Cinzel', serif" font-size="9.5" font-weight="600" fill="#FFFFFF">C</text>
+        <text x="148" y="234" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="11.2" font-weight="640" fill="#161615">中央主区</text>
+        <text x="148" y="250" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.5" fill="#666561">正文 · 曲目 · 表格</text>
+
+        <circle cx="233" cy="211" r="7.5" fill="#4A5E52"/>
+        <text x="233" y="214.5" text-anchor="middle" font-family="'Cinzel', serif" font-size="9.5" font-weight="600" fill="#FFFFFF">R</text>
+        <text x="233" y="234" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="11" font-weight="620" fill="#161615">右侧区</text>
+        <text x="233" y="250" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.5" fill="#666561">消息 · 确认</text>
+
+        <line x1="286" y1="224" x2="366" y2="224" stroke="#1D1D1C" stroke-width="1.25"/>
+        <polygon points="365,220.6 372,224 365,227.4" fill="#1D1D1C"/>
+        <text x="328" y="215" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.8" font-weight="620" fill="#323230">横向坐标映射</text>
+        <text x="328" y="239" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="9.2" fill="#666561">等功率声像定位</text>
+
+        <path d="M394,250 A68,68 0 0,1 530,250" fill="none" stroke="#C8C7C2" stroke-width="1" stroke-dasharray="3,2.5"/>
+        <path d="M416,250 A46,46 0 0,1 508,250" fill="none" stroke="#E1E0DB" stroke-width="1"/>
+        <line x1="452" y1="242" x2="412" y2="215" stroke="#E1E0DB" stroke-width="0.9"/>
+        <line x1="462" y1="237" x2="462" y2="191" stroke="#E1E0DB" stroke-width="0.9"/>
+        <line x1="472" y1="242" x2="512" y2="215" stroke="#E1E0DB" stroke-width="0.9"/>
+
+        <circle cx="462" cy="250" r="12.5" fill="#FFFFFF" stroke="#1D1D1C" stroke-width="1.3"/>
+        <path d="M447.5,244 C443.5,246 443.5,254 447.5,256" fill="none" stroke="#1D1D1C" stroke-width="1.6"/>
+        <path d="M476.5,244 C480.5,246 480.5,254 476.5,256" fill="none" stroke="#1D1D1C" stroke-width="1.6"/>
+        <text x="462" y="253.8" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="10.2" font-weight="620" fill="#161615">听者</text>
+
+        <circle cx="406" cy="211" r="8" fill="#666561"/>
+        <text x="406" y="214.5" text-anchor="middle" font-family="'Cinzel', serif" font-size="9.5" font-weight="600" fill="#FFFFFF">L</text>
+        <text x="394" y="201" text-anchor="end" font-family="'Noto Serif SC', serif" font-size="10.4" font-weight="620" fill="#323230">偏左耳</text>
+
+        <circle cx="462" cy="184" r="8.5" fill="#181817"/>
+        <text x="462" y="187.5" text-anchor="middle" font-family="'Cinzel', serif" font-size="9.5" font-weight="600" fill="#FFFFFF">C</text>
+        <text x="462" y="171" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="10.6" font-weight="640" fill="#161615">双耳居中</text>
+
+        <circle cx="518" cy="211" r="8" fill="#4A5E52"/>
+        <text x="518" y="214.5" text-anchor="middle" font-family="'Cinzel', serif" font-size="9.5" font-weight="600" fill="#FFFFFF">R</text>
+        <text x="530" y="201" font-family="'Noto Serif SC', serif" font-size="10.4" font-weight="620" fill="#4A5E52">偏右耳</text>
+
+        <g font-family="'Noto Serif SC', serif" font-size="10" fill="#323230">
+          <text x="556" y="226"><tspan font-family="'Cinzel', serif" font-weight="600" fill="#666561">L</tspan>  左栏偏左耳入声</text>
+          <text x="556" y="244"><tspan font-family="'Cinzel', serif" font-weight="600" fill="#161615">C</tspan>  正文双耳正中读</text>
+          <text x="556" y="262"><tspan font-family="'Cinzel', serif" font-weight="600" fill="#4A5E52">R</tspan>  己方提示偏右耳</text>
+        </g>
+      </svg>
+      <p class="figure-caption">触觉与声场均由本地低延迟混音轨实时触发，不预录罐头套话，也不因等待陷入静默。</p>
+    </div>
+
+    <div class="entry-stack">
+      <div class="entry-row">
+        <span class="entry-idx">01</span>
+        <div class="entry-body"><span class="entry-lead">报幕跟着实步走。</span>按下轻震、松手提示音先给回响；后台开工即以呼吸慢震保底，非打断语音顺口报出当前实步——收窗、找聊天、算表——不念罐头话。</div>
+      </div>
+      <div class="entry-row">
+        <span class="entry-idx">02</span>
+        <div class="entry-body"><span class="entry-lead">问进度不断活，喊停立刻收手。</span>运行中问进度只报实况不断后台；按退出键或改口，语音毫秒截断并短震回应，同步中止云端会话、撤停鼠标。</div>
+      </div>
+      <div class="entry-row">
+        <span class="entry-idx">03</span>
+        <div class="entry-body"><span class="entry-lead">重动作双震，收尾凭核验定音。</span>敏感动作先沉实双震挂起待确认；落定后回读文件、标题或播放状态，无误单震报结，受阻长震报断点。</div>
+      </div>
+    </div>
+
+    <div class="two-col-band">
+      <div class="col-pane">
+        <h3>用耳朵建出屏幕的左右</h3>
+        <p>戴耳机时，声场随控件横向坐标做等功率微调：左栏偏左耳、正文居中、右侧消息偏右耳，听声即辨画面左右。</p>
+      </div>
+      <div class="col-pane">
+        <h3>只讲人话，不念网页壳</h3>
+        <p>净水层自动洗净网址、路径与术语，把长页翻成两三句大白话；余文队列支持“接着念”，“再说一遍”内存原声重播。</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="page-footer">
+    <span>声伴 · 视障电脑交互助手项目汇报</span>
+    <span class="page-num">03 / 05</span>
+  </footer>
+</section>
+
+<!-- ==================== PAGE 4 ==================== -->
+<section class="page">
+  <header class="page-header">
+    <span class="eyebrow">IV · TRUST &amp; SAFETY GUARDRAILS</span>
+    <span class="header-meta">Code-Level Gate, Snapshots &amp; Privacy</span>
+  </header>
+
+  <main class="page-main">
+    <div class="lead-prose">
+      <div class="chapter-head">
+        <span class="roman">IV</span>
+        <h2>不敢下手的地方，先拦住</h2>
+      </div>
+      <p>把文档、社交账号和网购交给助手，盲人最怕不知情时点错、改歪后退不回。靠提示词嘱咐模型并不稳妥，声伴把关键防线全沉到本地代码与管道网关。</p>
+    </div>
+
+    <div class="table-shell">
+      <table>
+        <colgroup>
+          <col style="width: 24%;" />
+          <col style="width: 39%;" />
+          <col style="width: 37%;" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>风险边界</th>
+            <th>本地代码拦截</th>
+            <th>可逆与核验</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="td-key">高危外发写入<span class="td-sub">付款 · 改档 · 发消息</span></td>
+            <td>命名管道挂起线程并沉实双震，逐项念清对象、金额或文件名。</td>
+            <td>物理回车或口头确认才放行，超时或按退出取消，无法绕过。</td>
+          </tr>
+          <tr>
+            <td class="td-key">改档与窗口缩放<span class="td-sub">防误改 · 防错乱</span></td>
+            <td>改档前快照留存字节级原件；窗口放大至 <span class="num-latin">175%–200%</span> 前记原尺寸。</td>
+            <td>落盘后重开校验正文；双击撤回无损还原，退出自动复原窗口。</td>
+          </tr>
+          <tr>
+            <td class="td-key">同音与找人歧义<span class="td-sub">建档 · 读聊</span></td>
+            <td>口述中文人名先核偏旁组词；查聊天遇同音候选绝不盲点。</td>
+            <td>对准汉字再排版落盘；进聊天核对右上标题，杜绝串读他人。</td>
+          </tr>
+          <tr>
+            <td class="td-key">偏离与纠错复盘<span class="td-sub">防抢鼠 · 不失忆</span></td>
+            <td>主程序记动作账本；插话纠错即停云端会话、停鼠拒残留。</td>
+            <td>对照真实记录直白讲清哪里偏、为何偏、怎么改，绝不空猜。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="entry-stack">
+      <div class="entry-row">
+        <span class="entry-idx">01</span>
+        <div class="entry-body"><span class="entry-lead">挡在管道层。</span>确认网关常驻主程序内且零网络端口，工具回连必须过闸，模型拿不到跳过物理确认的权限。</div>
+      </div>
+      <div class="entry-row">
+        <span class="entry-idx">02</span>
+        <div class="entry-body"><span class="entry-lead">高频防坑藏在背后。</span>自动压制右下弹窗防抢焦点；耳机断连自动切通道提醒；常用站点去隐私沉淀本地熟路模板。</div>
+      </div>
+    </div>
+
+    <div class="closing-note">
+      <h3>脱敏求助，留住退路</h3>
+      <p>遇极少数无解验证码或复杂图示，长按求助键自动识别密码框及手机、身份证、银行卡号，高斯模糊遮挡后导出干净截图。</p>
+    </div>
+  </main>
+
+  <footer class="page-footer">
+    <span>声伴 · 视障电脑交互助手项目汇报</span>
+    <span class="page-num">04 / 05</span>
+  </footer>
+</section>
+
+<!-- ==================== PAGE 5 ==================== -->
+<section class="page">
+  <header class="page-header">
+    <span class="eyebrow">V · REAL-WORLD OUTCOMES</span>
+    <span class="header-meta">Daily Life, Media &amp; Independent Office Work</span>
+  </header>
+
+  <main class="page-main">
+    <div class="lead-prose">
+      <div class="chapter-head">
+        <span class="roman">V</span>
+        <h2>电脑真正用起来的样子</h2>
+      </div>
+      <p>执行路径与声震安全网咬合运转后，电脑不再是靠死记快捷键摸黑按压的黑板。四类高频场景，直接照见传统读屏与声伴的真实落差。</p>
+    </div>
+
+    <div class="table-shell">
+      <table>
+        <colgroup>
+          <col style="width: 21%;" />
+          <col style="width: 33%;" />
+          <col style="width: 46%;" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>日常场景</th>
+            <th>传统逐字读屏</th>
+            <th>声伴实际效果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="td-key">看屏与网页去噪<span class="td-sub">桌面 · 文件 · 商城</span></td>
+            <td>从广告与无名图标一路念，切窗丢焦点，难辨正文。</td>
+            <td>判别桌面、文件窗或网页；交代左栏与目录，滤广告按 <span class="num-latin">1/2/3</span> 区直达。</td>
+          </tr>
+          <tr>
+            <td class="td-key">微信找人辨人<span class="td-sub">沟通 · 附件</span></td>
+            <td>聊天窗易丢焦点，左栏动态难找人，分不清谁说话。</td>
+            <td>清屏置顶，拼音同音找人核右上标题；按气泡底色辨人，附件归桌面。</td>
+          </tr>
+          <tr>
+            <td class="td-key">歌单与全局音控<span class="td-sub">音乐 · 游戏库</span></td>
+            <td>长歌单翻找停半途、误进歌手页；查游戏库反复切页。</td>
+            <td>切歌调音直连媒体会话；歌单拉底直触播放键核真声；游戏库读清单报清。</td>
+          </tr>
+          <tr>
+            <td class="td-key">算表与口述建档<span class="td-sub">报销 · 文档</span></td>
+            <td>百行表格逐格听读易串行，跨窗抄进汇总后无从核对。</td>
+            <td>直读算清分类总额，双震快照写入并重开校验；建档先拆偏旁核字排版。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="two-col-band">
+      <div class="col-pane">
+        <h3>对盲人无感，对扩展开放</h3>
+        <p>使用时盲人听不到任何协议或控件词，只有温和人话与利落震感；底层五组 MCP 解耦，接入邮箱或日历只需挂载，不必重写。</p>
+      </div>
+      <div class="col-pane">
+        <h3>留给明眼人的透明窗口</h3>
+        <p>配套可随时隐藏的监控浮条：纯盲操时彻底隐身；亲友协助或演示时同步呈听写、五拍状态与工具流向，幕后核验一目了然。</p>
+      </div>
+    </div>
+
+    <div class="closing-note">
+      <h3>先过好日子，再谈工作</h3>
+      <p>把声音与震动做细，图的是让视障者面对电脑心里有底。回消息、点歌、逛干净网页、听小说都能利落办妥，往后核合同、算报销、整理文档自然水到渠成。</p>
+    </div>
+  </main>
+
+  <footer class="page-footer">
+    <span>声伴 · 视障电脑交互助手项目汇报</span>
+    <span class="page-num">05 / 05</span>
+  </footer>
+</section>
+
+</body>
+</html>

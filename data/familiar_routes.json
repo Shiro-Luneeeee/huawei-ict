@@ -1,7 +1,7 @@
 {
   "127.0.0.1": {
     "domain": "127.0.0.1",
-    "updated_at": "2026-11-23 22:15:24",
+    "updated_at": "2026-11-24 23:25:43",
     "zones": [
       {
         "zone_id": 1,
@@ -26,6 +26,30 @@
         "label": "结算操作区",
         "selector": "#checkout-area",
         "role": "action"
+      }
+    ]
+  },
+  "gemini.google.com": {
+    "domain": "gemini.google.com",
+    "updated_at": "2026-11-26 18:57:49",
+    "zones": [
+      {
+        "zone_id": 1,
+        "label": "正文内容",
+        "selector": "main.chat-app",
+        "role": "article"
+      }
+    ]
+  },
+  "demo.local": {
+    "domain": "demo.local",
+    "updated_at": "2026-11-26 23:09:18",
+    "zones": [
+      {
+        "zone_id": 1,
+        "label": "正文区",
+        "selector": "main",
+        "role": "article"
       }
     ]
   }

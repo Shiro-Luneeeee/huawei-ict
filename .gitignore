@@ -1,7 +1,35 @@
+# Secrets & local credentials
 .env
-logs/
+data/huawei_projects.json
+data/cli_state.json
+
+# Auto-generated local MCP/CLI configs (contain machine-specific absolute paths; rebuilt automatically on launch)
+opencode.json
+codearts_cli.json
+codeagent.json
+.opencode/
+.codeartsdoer/
+scripts/opencode.json
+scripts/codearts_cli.json
+scripts/codeagent.json
+scripts/.opencode/
+scripts/.codeartsdoer/
+scripts/_summarizer_ctx/
+
+# Runtime caches, test browser profiles, logs & temporary snapshots
 **/__pycache__/
+*.py[cod]
+logs/
 data/_verify_chrome_profile/
+data/_verify_v2_profile/
 data/_edge_ext_profile/
 data/snapshots/
 data/help_exports/
+data/comm_inbox.json
+data/comm_outbox.json
+report/_preview/
+
+# Local personal development trackers
+01_项目过程记录.md
+02_项目全局总结.md
+03_文件分类与清理清单.md

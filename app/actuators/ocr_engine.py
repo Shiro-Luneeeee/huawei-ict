@@ -5,12 +5,13 @@ import base64
 import io
 import json
 import logging
+import ssl
 import threading
 from dataclasses import dataclass
 from typing import List, Tuple
 
+import httpx
 import numpy as np
-import requests
 from PIL import Image
 
 from app.config import AppConfig
@@ -33,9 +34,12 @@ class OCREngine:
         self.cfg = cfg
         self._rapid = None
         self._lock = threading.Lock()
+        self._huawei_ocr_disabled = False
         self.active_backend = "huawei_ocr" if self.use_huawei_ocr() else "rapidocr"
 
     def use_huawei_ocr(self) -> bool:
+        if self._huawei_ocr_disabled:
+            return False
         pref = str(self.cfg.get("ocr.provider", "auto")).lower()
         return pref in ("auto", "huawei_ocr") and self.cfg.has_huawei_cloud_auth
 
@@ -60,7 +64,8 @@ class OCREngine:
                     self.active_backend = "huawei_ocr"
                     return boxes
             except Exception as exc:
-                logger.warning("华为云 OCR 调用失败，自动回退本地 RapidOCR: %s", exc)
+                self._huawei_ocr_disabled = True
+                logger.warning("华为云 OCR 接口不可用，本会话已自动熔断并秒切本地 RapidOCR: %s", exc)
 
         return self._recognize_rapid(image, w, h)
 
@@ -74,9 +79,17 @@ class OCREngine:
         )
         body = json.dumps({"image": b64_img, "detect_direction": False}).encode("utf-8")
         headers = sign_huawei_request("POST", url, self.cfg.huawei_ak, self.cfg.huawei_sk, body)
-        resp = requests.post(url, data=body, headers=headers, timeout=15)
-        resp.raise_for_status()
-        data = resp.json()
+        ctx = ssl.create_default_context()
+        if hasattr(ssl, "OP_IGNORE_UNEXPECTED_EOF"):
+            ctx.options |= ssl.OP_IGNORE_UNEXPECTED_EOF
+        try:
+            ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        except Exception:
+            pass
+        with httpx.Client(verify=ctx, trust_env=False, timeout=12.0) as client:
+            resp = client.post(url, content=body, headers=headers)
+            resp.raise_for_status()
+            data = resp.json()
 
         boxes: List[OCRBox] = []
         for item in data.get("result", {}).get("words_block_list", []):
