@@ -1,0 +1,88 @@
+# 声伴 (Shengban) 本地便携主程序配置文件
+app:
+  name: "声伴"
+  version: "0.9.0-beta"
+  show_hud_on_start: true
+  log_level: "INFO"
+
+input:
+  # "b": 纯盲操 0 延迟接管（按住空格立刻开始说话，Ctrl+Alt+S 暂停/恢复）
+  # "a": 长按切换（短按 <250ms 正常空格，长按 >=250ms 说话）
+  mode: "b"
+  long_press_ms: 250
+  double_esc_window_ms: 450
+  enabled_on_start: true
+
+audio:
+  output_sample_rate: 44100
+  input_sample_rate: 16000
+  blocksize: 512
+  speech_volume: 0.92
+  buzz_volume: 0.72
+  speech_rate_pct: 2        # -30 ~ +50 (%)，+2% 更贴近自然平和的真人聊天语速
+  stereo_pan_strength: 0.62 # 0.0 (关闭方位感) ~ 0.85 (强左右耳区分)
+  wait_pulse_interval_sec: 1.45
+  watchdog_interval_sec: 3.0
+
+asr:
+  # "auto": 有华为云 SIS 凭证则走华为云 SIS，否则自动使用本机 faster-whisper
+  # "huawei_sis" | "faster_whisper"
+  provider: "auto"
+  whisper_model: "small"
+  whisper_device: "cpu"     # 本机未装 CUDA12 cublas DLL，直走 CPU int8 启动更快（约1秒就绪）
+  initial_prompt: "声伴，1号，2号，3号，搜索框，商品列表，筛选区，结算，差旅费，报销表，月度汇总，微信，工作群，报名表，确认，取消，撤回。"
+
+tts:
+  # "auto": 有华为云 SIS 凭证则走华为云 SIS，否则自动使用 edge-tts（断网回退 Windows SAPI）
+  # "huawei_sis" | "edge_tts" | "sapi"
+  provider: "auto"
+  # edge_voice 可选：zh-CN-XiaoxiaoNeural（温暖松弛聊天女声）、zh-CN-XiaoyiNeural（轻快女声）、zh-CN-YunxiNeural（温和男声）
+  edge_voice: "zh-CN-XiaoxiaoNeural"
+  # huawei_property 可选：chinese_huaxiaomei_common（华小美温柔女声）、chinese_huaxiaowen_common（华小雯柔美女声）、chinese_huaxiaoxia_common（华小夏热情女声）
+  huawei_property: "chinese_huaxiaomei_common"
+
+ocr:
+  # "auto": 有华为云 OCR 凭证则走华为云 OCR，否则自动使用本地 RapidOCR
+  # "huawei_ocr" | "rapidocr"
+  provider: "auto"
+
+brain:
+  # "codearts_cli": 默认直调华为云 CodeArts CLI (codearts run --format json)
+  # 若尚未配置 CODEARTS_CLI_AK/SK，将自动提示并平滑降级为本地直连执行引擎
+  mode: "codearts_cli"
+  codearts_exe: ""          # 留空自动探测 %USERPROFILE%\.codeartsdoer\installers\bin\codearts.exe
+  codearts_model: ""        # 留空使用 CodeArts CLI 默认模型
+  cli_timeout_sec: 120
+  auto_fallback_local: true
+
+web:
+  # 浏览器插件通信：同时支持 Chrome Native Messaging（零端口）与仅本机回环调试桥（127.0.0.1）
+  ws_host: "127.0.0.1"
+  ws_port: 18765
+  enable_local_ws_bridge: true
+  familiar_routes_file: "data/familiar_routes.json"
+  show_zone_badges: true
+
+desktop:
+  scale_target_pct: 175     # 175% - 200%
+  suppress_promo_popups: true
+  popup_check_interval_sec: 2.0
+  demo_workspace: "demo_files"
+
+safety:
+  confirm_timeout_sec: 45
+  snapshot_dir: "data/snapshots"
+  help_export_dir: "data/help_exports"
+  sensitive_keywords:
+    - "付款"
+    - "支付"
+    - "结算"
+    - "提交订单"
+    - "立即购买"
+    - "下单"
+    - "删除"
+    - "清空"
+    - "覆盖"
+    - "发送"
+    - "转账"
+    - "确认写入"

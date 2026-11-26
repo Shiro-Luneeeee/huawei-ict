@@ -1,0 +1,15 @@
+2026/11/23-22:13:44.115 19cec Reusing MANIFEST C:\work\shengban_usb_app\data\_verify_v2_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/11/23-22:13:44.116 19cec Recovering log #42
+2026/11/23-22:13:44.116 19cec Reusing old log C:\work\shengban_usb_app\data\_verify_v2_profile\Default\EdgeCoupons/coupons_data.db/000042.log 
+2026/11/23-22:13:44.177 21870 Level-0 table #46: started
+2026/11/23-22:13:44.180 21870 Level-0 table #46: 683444 bytes OK
+2026/11/23-22:13:44.181 21870 Delete type=0 #42
+2026/11/23-22:13:44.181 267dc Compacting 4@0 + 1@1 files
+2026/11/23-22:13:44.184 267dc Generated table #47@0: 4 keys, 683352 bytes
+2026/11/23-22:13:44.184 267dc Compacted 4@0 + 1@1 files => 683352 bytes
+2026/11/23-22:13:44.185 267dc compacted to: files[ 0 1 1 0 0 0 0 ]
+2026/11/23-22:13:44.185 267dc Delete type=2 #34
+2026/11/23-22:13:44.185 267dc Delete type=2 #37
+2026/11/23-22:13:44.185 267dc Delete type=2 #40
+2026/11/23-22:13:44.185 267dc Delete type=2 #43
+2026/11/23-22:13:44.185 267dc Delete type=2 #46

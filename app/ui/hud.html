@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>声伴 · 实时声震监控台</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;600;700&display=swap');
+
+  @font-face {
+    font-family: 'ShengbanLatin';
+    src: local('Cormorant Garamond'), local('Georgia'), serif;
+    size-adjust: 112%;
+    unicode-range: U+0020-007E;
+  }
+
+  :root {
+    --bg-paper: #F7F7F5;
+    --bg-slot: #EFEFE9;
+    --bg-focus: #E7ECE9;
+    --ink-main: #1C2422;
+    --ink-sub: #546360;
+    --ink-muted: #7C8A87;
+    --line-hair: #D6DCD9;
+    --line-strong: #BCC7C3;
+    --pine: #14635C;
+    --pine-deep: #0E4A44;
+    --pine-tint: rgba(20, 99, 92, 0.10);
+    --amber: #8F5A24;
+    --amber-bg: #F5EFE4;
+    --err: #8A3E36;
+    --err-bg: #F4EAE8;
+    --r-sheet: 5px;
+    --r-btn: 5px;
+    --font-serif: 'ShengbanLatin', 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+    --font-num: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+  }
+
+  ::selection {
+    background: rgba(20, 99, 92, 0.18);
+    color: var(--ink-main);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    background: var(--bg-paper);
+    color: var(--ink-main);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.62;
+    overflow-x: hidden;
+    user-select: none;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sheet);
+    height: 100%;
+  }
+
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(20, 99, 92, 0.28);
+    border-radius: 3px;
+  }
+
+  /* 40px 锁定单行顶栏（严禁折行） */
+  .topbar {
+    height: 40px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line-hair);
+    white-space: nowrap;
+    background: #F3F4F1;
+    -webkit-app-region: drag;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .brand-seal {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid var(--pine);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .brand-seal-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--pine);
+    transition: transform 0.15s ease;
+  }
+
+  .brand-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ink-main);
+  }
+
+  .brand-tag {
+    font-family: var(--font-num);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    color: var(--ink-muted);
+  }
+
+  .top-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    -webkit-app-region: no-drag;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line-hair);
+    background: var(--bg-paper);
+    color: var(--ink-sub);
+  }
+
+  .pill.active {
+    border-color: var(--pine);
+    color: var(--pine-deep);
+    background: var(--pine-tint);
+  }
+
+  .pill.paused {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: var(--amber-bg);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .icon-btn {
+    border: 1px solid var(--line-hair);
+    background: var(--bg-paper);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    padding: 2px 9px;
+    border-radius: var(--r-btn);
+    cursor: pointer;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+
+  .icon-btn:hover {
+    border-color: var(--pine);
+    color: var(--pine-deep);
+    background: var(--bg-focus);
+  }
+
+  .icon-btn.primary {
+    background: var(--pine);
+    border-color: var(--pine-deep);
+    color: #F7F7F5;
+  }
+  .icon-btn.primary:hover {
+    background: var(--pine-deep);
+  }
+
+  /* 主核心带：五节点声震轨 + 谐波声纹 + 双耳声场 */
+  .main-band {
+    padding: 10px 14px 10px;
+    display: grid;
+    grid-template-columns: 1fr 196px;
+    gap: 14px;
+    align-items: center;
+    contain: layout style paint;
+  }
+
+  .nodes-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 7px;
+  }
+
+  .node-card {
+    border: 1px solid var(--line-hair);
+    border-radius: var(--r-sheet);
+    background: var(--bg-slot);
+    padding: 6px 8px;
+    transition: border-color 0.18s, background 0.18s;
+  }
+
+  .node-card.lit {
+    border-color: var(--pine);
+    background: var(--bg-focus);
+  }
+
+  .node-card.lit-warn {
+    border-color: var(--amber);
+    background: var(--amber-bg);
+  }
+
+  .node-card.lit-err {
+    border-color: var(--err);
+    background: var(--err-bg);
+  }
+
+  .node-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2px;
+  }
+
+  .node-num {
+    font-family: var(--font-num);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--ink-muted);
+  }
+
+  .node-card.lit .node-num { color: var(--pine); }
+  .node-card.lit-warn .node-num { color: var(--amber); }
+
+  .node-lamp {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+  }
+
+  .node-card.lit .node-lamp {
+    border-color: var(--pine);
+    background: var(--pine);
+  }
+  .node-card.lit-warn .node-lamp {
+    border-color: var(--amber);
+    background: var(--amber);
+  }
+  .node-card.lit-err .node-lamp {
+    border-color: var(--err);
+    background: var(--err);
+  }
+
+  .node-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-main);
+    white-space: nowrap;
+  }
+
+  /* 谐波声纹 + 双耳方位仪表 */
+  .acoustic-box {
+    border: 1px solid var(--line-hair);
+    border-radius: var(--r-sheet);
+    background: var(--bg-slot);
+    padding: 6px 10px;
+  }
+
+  .wave-svg {
+    width: 100%;
+    height: 28px;
+    display: block;
+  }
+
+  .pan-track {
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .pan-rail {
+    flex: 1;
+    height: 2px;
+    background: var(--line-strong);
+    position: relative;
+  }
+
+  .pan-needle {
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    margin-left: -4.5px;
+    border-radius: 50%;
+    background: var(--pine);
+    transition: left 0.16s ease;
+  }
+
+  /* 动态摘要槽（空态彻底隐身） */
+  .live-bar {
+    margin: 0 14px 8px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--pine);
+    border-radius: 0 4px 4px 0;
+    background: var(--bg-slot);
+    font-size: 13px;
+    color: var(--ink-main);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    contain: layout style paint;
+  }
+
+  .live-bar:empty {
+    display: none;
+  }
+
+  .live-bar.warn {
+    border-left-color: var(--amber);
+    background: var(--amber-bg);
+  }
+
+  .live-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .confirm-actions {
+    display: none;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .live-bar.warn .confirm-actions {
+    display: inline-flex;
+  }
+
+  /* 底部折叠栏与指令输入 */
+  .foot-strip {
+    padding: 6px 14px 8px;
+    border-top: 1px solid var(--line-hair);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ink-sub);
+  }
+
+  .drawer-toggle {
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-btn);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    padding: 2px 9px;
+    cursor: pointer;
+  }
+
+  .drawer-toggle:hover {
+    border-color: var(--pine);
+    color: var(--pine-deep);
+  }
+
+  .quick-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .drawer {
+    display: none;
+    border-top: 1px solid var(--line-hair);
+    padding: 10px 14px 12px;
+    background: #F4F5F2;
+    contain: layout style paint;
+  }
+
+  .drawer.open {
+    display: block;
+  }
+
+  .drawer-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 12px;
+  }
+
+  .panel-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-sub);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line-hair);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .log-list {
+    height: 128px;
+    overflow-y: auto;
+    font-size: 12.5px;
+    color: var(--ink-sub);
+    content-visibility: auto;
+  }
+
+  .log-item {
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(214, 220, 217, 0.65);
+    word-break: break-all;
+  }
+
+  .log-time {
+    font-family: var(--font-serif);
+    font-style: italic;
+    color: var(--ink-muted);
+    margin-right: 6px;
+  }
+
+  .zone-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 128px;
+    overflow-y: auto;
+  }
+
+  .zone-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    border: 1px solid var(--line-hair);
+    border-radius: var(--r-sheet);
+    background: var(--bg-paper);
+    font-size: 12.5px;
+  }
+
+  .cmd-row {
+    margin-top: 10px;
+    display: flex;
+    gap: 7px;
+  }
+
+  .cmd-input {
+    flex: 1;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-btn);
+    background: var(--bg-paper);
+    padding: 5px 10px;
+    font-family: var(--font-serif);
+    font-size: 13px;
+    color: var(--ink-main);
+    outline: none;
+  }
+
+  .cmd-input:focus {
+    border-color: var(--pine);
+    background: #FCFCFA;
+  }
+
+  .demo-row {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-seal"><span class="brand-seal-dot" id="sealDot"></span></span>
+      <span class="brand-title">声伴</span>
+      <span class="brand-tag">SHENGBAN · CLI</span>
+    </div>
+    <div class="top-meta">
+      <span class="pill" id="cliPill"><span class="dot"></span><span id="cliText">检测中</span></span>
+      <span class="pill active" id="listenPill"><span class="dot"></span><span id="listenText">空格监听中</span></span>
+      <button class="icon-btn" onclick="callApi('toggle_pause')">暂停空格</button>
+      <button class="icon-btn" onclick="callApi('hide_hud')">收起</button>
+    </div>
+  </div>
+
+  <div class="main-band">
+    <div class="nodes-row">
+      <div class="node-card" id="node_01_listen">
+        <div class="node-head"><span class="node-num">01</span><span class="node-lamp"></span></div>
+        <div class="node-title">收声轻震</div>
+      </div>
+      <div class="node-card" id="node_02_waiting">
+        <div class="node-head"><span class="node-num">02</span><span class="node-lamp"></span></div>
+        <div class="node-title">慢震推进</div>
+      </div>
+      <div class="node-card" id="node_03_interrupt">
+        <div class="node-head"><span class="node-num">03</span><span class="node-lamp"></span></div>
+        <div class="node-title">随叫随停</div>
+      </div>
+      <div class="node-card" id="node_04_confirm">
+        <div class="node-head"><span class="node-num">04</span><span class="node-lamp"></span></div>
+        <div class="node-title">双震拦截</div>
+      </div>
+      <div class="node-card" id="node_05_verify">
+        <div class="node-head"><span class="node-num">05</span><span class="node-lamp"></span></div>
+        <div class="node-title">核验回响</div>
+      </div>
+    </div>
+
+    <div class="acoustic-box">
+      <svg class="wave-svg" viewBox="0 0 176 28" preserveAspectRatio="none">
+        <path id="waveBack" d="" fill="none" stroke="rgba(20,99,92,0.28)" stroke-width="1.3"></path>
+        <path id="waveMain" d="" fill="none" stroke="#14635C" stroke-width="1.6"></path>
+      </svg>
+      <div class="pan-track">
+        <span>左</span>
+        <div class="pan-rail"><div class="pan-needle" id="panNeedle"></div></div>
+        <span>右</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="live-bar" id="liveBar"></div>
+
+  <div class="foot-strip">
+    <button class="drawer-toggle" id="drawerBtn" onclick="toggleDrawer()">▸ 事件与分区</button>
+    <div class="quick-bar">
+      <button class="icon-btn" onclick="callApi('demo_haptics')">试听嗡嗡声</button>
+      <button class="icon-btn" onclick="callApi('undo_snapshot')">撤回快照</button>
+      <button class="icon-btn" onclick="callApi('privacy_help')">脱敏截图</button>
+      <button class="icon-btn" onclick="callApi('interrupt')">急停</button>
+    </div>
+  </div>
+
+  <div class="drawer" id="drawer">
+    <div class="drawer-grid">
+      <div>
+        <div class="panel-title"><span>流式事件与播报记录</span><span id="asrLabel">本地识别</span></div>
+        <div class="log-list" id="logList"></div>
+      </div>
+      <div>
+        <div class="panel-title"><span>当前编号分区</span><span id="snapLabel">快照 0</span></div>
+        <div class="zone-list" id="zoneList">
+          <div class="zone-row"><span>暂未扫描网页分区</span><span>待机</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="demo-row">
+      <button class="icon-btn" onclick="runCmd('核对3月份报销表里差旅费总额并写进月度汇总结尾')">场景一 · 查表写汇总</button>
+      <button class="icon-btn" onclick="runCmd('打开测试购物页')">场景二 · 开购物测试页</button>
+      <button class="icon-btn" onclick="runCmd('扫描网页去广告')">场景二 · 去噪编号</button>
+      <button class="icon-btn" onclick="runCmd('找工作群报名表')">场景三 · 找群报名表</button>
+      <button class="icon-btn" onclick="runCmd('识别当前窗口')">场景三 · 识别窗口</button>
+    </div>
+
+    <div class="cmd-row">
+      <input class="cmd-input" id="cmdInput" type="text" placeholder="也可在此输入文字模拟语音指令，按回车执行" />
+      <button class="icon-btn primary" onclick="submitInput()">发送指令</button>
+    </div>
+  </div>
+
+<script>
+  const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F1E6}-\u{1F1FF}\u{FE0E}\u{FE0F}\u{200D}]/gu;
+  function _stripEmojiStr(s) {
+    return String(s || '').replace(EMOJI_RE, '').replace(/[ \t]{2,}/g, ' ').trim();
+  }
+
+  let waveAmp = 0.08;
+  let wavePhase = 0;
+  let confirmActive = false;
+
+  function renderWave() {
+    wavePhase += 0.16;
+    waveAmp = Math.max(0.06, waveAmp * 0.92);
+    const w = 176, mid = 14;
+    let d1 = '', d2 = '';
+    for (let x = 0; x <= w; x += 4) {
+      const env = Math.sin((x / w) * Math.PI);
+      const y1 = mid + Math.sin(x * 0.085 + wavePhase) * (10.5 * waveAmp) * env;
+      const y2 = mid + Math.sin(x * 0.06 - wavePhase * 0.75) * (8.0 * waveAmp) * env;
+      d1 += (x === 0 ? 'M' : 'L') + x + ' ' + y1.toFixed(1) + ' ';
+      d2 += (x === 0 ? 'M' : 'L') + x + ' ' + y2.toFixed(1) + ' ';
+    }
+    document.getElementById('waveMain').setAttribute('d', d1);
+    document.getElementById('waveBack').setAttribute('d', d2);
+    requestAnimationFrame(renderWave);
+  }
+  requestAnimationFrame(renderWave);
+
+  function setPan(pan) {
+    const clamped = Math.max(-1, Math.min(1, Number(pan || 0)));
+    const pct = 50 + clamped * 44;
+    document.getElementById('panNeedle').style.left = pct.toFixed(1) + '%';
+  }
+
+  function setActiveNode(nodeId, detail, isErr) {
+    const ids = ['node_01_listen', 'node_02_waiting', 'node_03_interrupt', 'node_04_confirm', 'node_05_verify'];
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      el.classList.remove('lit', 'lit-warn', 'lit-err');
+      if (id === nodeId) {
+        if (nodeId === 'node_04_confirm') el.classList.add('lit-warn');
+        else if (isErr) el.classList.add('lit-err');
+        else el.classList.add('lit');
+      }
+    });
+    const dot = document.getElementById('sealDot');
+    dot.style.transform = nodeId === 'idle' ? 'scale(1)' : 'scale(1.28)';
+    if (detail) {
+      setLiveBar(_stripEmojiStr(detail), nodeId === 'node_04_confirm');
+    }
+  }
+
+  function setLiveBar(text, isConfirm) {
+    confirmActive = !!isConfirm;
+    const bar = document.getElementById('liveBar');
+    const clean = _stripEmojiStr(text);
+    if (!clean) {
+      bar.innerHTML = '';
+      bar.classList.remove('warn');
+      return;
+    }
+    bar.classList.toggle('warn', confirmActive);
+    bar.innerHTML = `
+      <span class="live-text">${escapeHtml(clean)}</span>
+      <span class="confirm-actions">
+        <button class="icon-btn primary" onclick="callApi('confirm_accept')">确认放行</button>
+        <button class="icon-btn" onclick="callApi('interrupt')">取消</button>
+      </span>`;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function appendLog(text) {
+    const clean = _stripEmojiStr(text);
+    if (!clean) return;
+    const list = document.getElementById('logList');
+    const now = new Date();
+    const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+    const div = document.createElement('div');
+    div.className = 'log-item';
+    div.innerHTML = `<span class="log-time">${ts}</span>${escapeHtml(clean)}`;
+    list.prepend(div);
+    while (list.children.length > 40) list.removeChild(list.lastChild);
+  }
+
+  function renderZones(zones) {
+    const box = document.getElementById('zoneList');
+    if (!zones || !zones.length) return;
+    box.innerHTML = zones.map((z) => {
+      const pos = z.x_ratio < 0.38 ? '偏左' : (z.x_ratio > 0.62 ? '偏右' : '居中');
+      return `<div class="zone-row"><span>${z.zone_id} 号 · ${escapeHtml(_stripEmojiStr(z.label))}</span><span>${pos} / ${z.item_count || 0}项</span></div>`;
+    }).join('');
+  }
+
+  function toggleDrawer() {
+    const dr = document.getElementById('drawer');
+    const open = dr.classList.toggle('open');
+    document.getElementById('drawerBtn').textContent = open ? '▾ 收起事件与分区' : '▸ 事件与分区';
+    callApi('resize_hud', open);
+  }
+
+  function callApi(name, arg) {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api[name]) {
+      window.pywebview.api[name](arg);
+    }
+  }
+
+  function runCmd(text) {
+    callApi('submit_text', text);
+  }
+
+  function submitInput() {
+    const inp = document.getElementById('cmdInput');
+    const val = inp.value.trim();
+    if (!val) return;
+    inp.value = '';
+    runCmd(val);
+  }
+
+  document.getElementById('cmdInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitInput();
+  });
+
+  // 后端推送事件统一入口
+  window.__shengbanPush = function(ev) {
+    if (!ev || !ev.kind) return;
+    const p = ev.payload || {};
+    switch (ev.kind) {
+      case 'system_ready':
+        document.getElementById('cliText').textContent = _stripEmojiStr(p.cli_status || '已就绪');
+        document.getElementById('snapLabel').textContent = `快照 ${p.snapshots || 0}`;
+        appendLog(`声伴已启动 · ${p.cli_status || ''}`);
+        break;
+      case 'engine_status':
+        if (p.asr) document.getElementById('asrLabel').textContent = _stripEmojiStr(p.asr);
+        break;
+      case 'listening_state': {
+        const pill = document.getElementById('listenPill');
+        const txt = document.getElementById('listenText');
+        pill.classList.toggle('active', !!p.enabled);
+        pill.classList.toggle('paused', !p.enabled);
+        txt.textContent = p.enabled ? '空格监听中' : '空格已暂停';
+        break;
+      }
+      case 'node_change':
+        setActiveNode(p.node, p.detail || p.label, p.label === '异常即报');
+        if (p.detail) appendLog(`[${p.label || p.node}] ${p.detail}`);
+        break;
+      case 'audio_level':
+      case 'mic_level':
+        waveAmp = Math.max(waveAmp, Math.min(1.0, Number(p.rms || 0.1)));
+        if (p.pan !== undefined) setPan(p.pan);
+        break;
+      case 'haptic':
+        waveAmp = Math.max(waveAmp, 0.78);
+        setPan(p.pan || 0);
+        break;
+      case 'transcript':
+        appendLog(`识别到语音：${p.text}`);
+        setLiveBar(`指令：${p.text}`, false);
+        break;
+      case 'speech_text':
+        setPan(p.pan || 0);
+        appendLog(`播报：${p.text}`);
+        break;
+      case 'cli_stream':
+        appendLog(`推进：${p.line}`);
+        break;
+      case 'confirm_request':
+        setActiveNode('node_04_confirm', p.summary, false);
+        break;
+      case 'confirm_resolved':
+        setLiveBar(p.approved ? '已确认放行，正在执行并核验' : '已取消敏感操作', false);
+        break;
+      case 'web_zones':
+        renderZones(p.zones || []);
+        appendLog(`网页去噪完成（滤除 ${p.filtered || 0} 处）`);
+        break;
+      case 'snapshot_updated':
+        document.getElementById('snapLabel').textContent = `快照 ${p.count || 0}`;
+        break;
+    }
+  };
+</script>
+</body>
+</html>

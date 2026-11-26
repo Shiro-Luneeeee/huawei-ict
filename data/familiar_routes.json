@@ -1,0 +1,32 @@
+{
+  "127.0.0.1": {
+    "domain": "127.0.0.1",
+    "updated_at": "2026-11-23 22:15:24",
+    "zones": [
+      {
+        "zone_id": 1,
+        "label": "搜索框",
+        "selector": "[data-sb-role='search']",
+        "role": "search"
+      },
+      {
+        "zone_id": 2,
+        "label": "商品列表",
+        "selector": "[data-sb-role='list']",
+        "role": "list"
+      },
+      {
+        "zone_id": 3,
+        "label": "筛选与导航区",
+        "selector": "[data-sb-role='filter']",
+        "role": "filter"
+      },
+      {
+        "zone_id": 4,
+        "label": "结算操作区",
+        "selector": "#checkout-area",
+        "role": "action"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "shengban_local_tools": {
+      "type": "local",
+      "command": [
+        "C:\\Users\\syste\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+        "C:\\work\\shengban_usb_app\\app\\brain\\mcp_server.py"
+      ],
+      "enabled": true
+    }
+  },
+  "lsp": false
+}

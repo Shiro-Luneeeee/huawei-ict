@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "声伴网页理解与直连助手",
+  "version": "1.2.0",
+  "description": "自动滤除网页广告与干扰弹窗，按真实页面结构动态分区编号并提炼核心正文，与声伴本地主程序低延迟直连。",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "声伴网页助手",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

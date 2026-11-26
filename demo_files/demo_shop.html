@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>日常优选商城 · 声伴网购去噪与双震结算测试页</title>
+<style>
+  :root {
+    --bg: #F7F7F5;
+    --panel: #EFEFE9;
+    --ink: #1C2422;
+    --sub: #546360;
+    --line: #D4DBD8;
+    --pine: #14635C;
+    --pine-dark: #0E4A44;
+    --warn: #8F5A24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Noto Serif SC', Georgia, serif;
+    font-size: 15px;
+    line-height: 1.65;
+    padding: 24px 32px 96px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+  }
+  h1 { font-size: 20px; letter-spacing: 0.06em; }
+  .search-form {
+    display: flex;
+    gap: 8px;
+    width: 420px;
+  }
+  .search-form input {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #FCFCFA;
+    font-family: inherit;
+    font-size: 14px;
+  }
+  .btn {
+    padding: 8px 16px;
+    border: 1px solid var(--pine-dark);
+    background: var(--pine);
+    color: #F7F7F5;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+  }
+  .btn-ghost {
+    background: var(--bg);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 220px 1fr 270px;
+    gap: 20px;
+    align-items: start;
+  }
+  aside, main, .checkout-bar {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel);
+    padding: 16px;
+  }
+  h2 {
+    font-size: 15px;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--sub);
+  }
+  .filter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .filter-list button {
+    text-align: left;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--bg);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .product-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .product-card {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--bg);
+    padding: 14px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .product-card.selected {
+    border-color: var(--pine);
+    background: #EAF1EE;
+  }
+  .price {
+    font-weight: 700;
+    color: var(--pine-dark);
+    font-size: 17px;
+  }
+  .spec { color: var(--sub); font-size: 13.5px; margin-top: 3px; }
+  .checkout-bar .total {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 10px 0 14px;
+    color: var(--pine-dark);
+  }
+  #order-status {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--pine);
+    background: var(--bg);
+    font-size: 13.5px;
+    min-height: 24px;
+  }
+  #order-status:empty { display: none; }
+
+  /* 故意放置两个典型广告与推广浮窗，供声伴去噪扩展现场滤除并计数 */
+  .floating-ad-promo {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    width: 260px;
+    padding: 14px;
+    border: 1px solid #C8B49A;
+    border-radius: 5px;
+    background: #F6EFE5;
+    z-index: 9999;
+  }
+  .promo-banner-float {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 18px;
+    background: #E8DFD3;
+    border: 1px solid #C8B49A;
+    border-radius: 5px;
+    z-index: 9998;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+  <div class="promo-banner-float" data-promo="1">
+    【推广广告条】限时大促满 199 减 30，点击领取神秘盲盒券（声伴去噪会自动隐藏此条）
+  </div>
+
+  <div class="floating-ad-promo" data-ad="1">
+    <strong>领券弹窗广告</strong>
+    <p style="font-size:13px;margin-top:4px;">新人专享悬浮广告弹窗，传统读屏常在此处死循环（声伴扫描后会立刻滤除）。</p>
+  </div>
+
+  <header>
+    <h1>日常优选商城（声伴测试页）</h1>
+    <form class="search-form" data-sb-role="search" onsubmit="doSearch(event)">
+      <input id="searchInput" type="search" placeholder="搜索日用品，如抽纸、洗衣液" aria-label="搜索商品输入框" />
+      <button class="btn" type="submit">搜索</button>
+    </form>
+  </header>
+
+  <div class="layout">
+    <aside data-sb-role="filter">
+      <h2>商品筛选与分类</h2>
+      <div class="filter-list">
+        <button onclick="filterCat('全部')">全部日用品</button>
+        <button onclick="filterCat('纸品')">居家纸品</button>
+        <button onclick="filterCat('洗护')">清洁洗护</button>
+        <button onclick="filterCat('食品')">粮油零食</button>
+      </div>
+    </aside>
+
+    <main data-sb-role="list">
+      <h2>商品列表</h2>
+      <div class="product-list" id="productList">
+        <div class="product-card selected" data-sb-card="1" data-cat="纸品">
+          <div>
+            <div><strong>抽纸整箱装（24包 3层加厚柔韧）</strong></div>
+            <div class="spec">规格：S码 100抽/包 · 无香原生木浆 · 次日达</div>
+          </div>
+          <div style="text-align:right">
+            <div class="price">29.9 元</div>
+            <button class="btn btn-ghost" style="margin-top:6px" onclick="selectItem('抽纸整箱装（24包 3层加厚）', 29.9, this)">选定此件</button>
+          </div>
+        </div>
+
+        <div class="product-card" data-sb-card="1" data-cat="洗护">
+          <div>
+            <div><strong>天然植物洗衣液（3公斤大瓶装）</strong></div>
+            <div class="spec">规格：3kg 薰衣草清香 · 低泡易漂洗</div>
+          </div>
+          <div style="text-align:right">
+            <div class="price">36.5 元</div>
+            <button class="btn btn-ghost" style="margin-top:6px" onclick="selectItem('天然植物洗衣液（3公斤）', 36.5, this)">选定此件</button>
+          </div>
+        </div>
+
+        <div class="product-card" data-sb-card="1" data-cat="纸品">
+          <div>
+            <div><strong>便携湿厕纸家庭装（80抽×6包）</strong></div>
+            <div class="spec">规格：可冲散原生木浆 · 温和无酒精</div>
+          </div>
+          <div style="text-align:right">
+            <div class="price">39.0 元</div>
+            <button class="btn btn-ghost" style="margin-top:6px" onclick="selectItem('便携湿厕纸家庭装', 39.0, this)">选定此件</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <section class="checkout-bar" data-sb-role="checkout" id="checkout-area">
+      <h2>结算与订单确认</h2>
+      <div id="selectedName">已选商品：抽纸整箱装（24包 3层加厚）</div>
+      <div class="total" id="selectedPrice">待结算金额：29.9 元</div>
+      <button class="btn" style="width:100%" onclick="submitOrder()">结算下单（29.9 元）</button>
+      <div id="order-status" data-sb-status="1"></div>
+    </section>
+  </div>
+
+<script>
+  let curItem = '抽纸整箱装（24包 3层加厚）';
+  let curPrice = 29.9;
+
+  function selectItem(name, price, btn) {
+    curItem = name;
+    curPrice = price;
+    document.querySelectorAll('.product-card').forEach(c => c.classList.remove('selected'));
+    btn.closest('.product-card').classList.add('selected');
+    document.getElementById('selectedName').textContent = `已选商品：${name}`;
+    document.getElementById('selectedPrice').textContent = `待结算金额：${price} 元`;
+    document.querySelector('#checkout-area button').textContent = `结算下单（${price} 元）`;
+    document.getElementById('order-status').textContent = `已选中：${name}，价格 ${price} 元。`;
+  }
+
+  function filterCat(cat) {
+    document.querySelectorAll('.product-card').forEach(c => {
+      c.style.display = (cat === '全部' || c.dataset.cat === cat) ? 'flex' : 'none';
+    });
+    document.getElementById('order-status').textContent = `已筛选分类：${cat}`;
+  }
+
+  function doSearch(e) {
+    e.preventDefault();
+    const q = document.getElementById('searchInput').value.trim();
+    let count = 0;
+    document.querySelectorAll('.product-card').forEach(c => {
+      const ok = !q || c.innerText.includes(q);
+      c.style.display = ok ? 'flex' : 'none';
+      if (ok) count++;
+    });
+    document.getElementById('order-status').textContent = q ? `搜索“${q}”找到 ${count} 件商品。` : `已显示全部 ${count} 件商品。`;
+  }
+
+  function submitOrder() {
+    document.getElementById('order-status').textContent = `订单已确认提交：${curItem}，实付 ${curPrice} 元（模拟下单成功）。`;
+  }
+</script>
+</body>
+</html>

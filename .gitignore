@@ -1,0 +1,7 @@
+.env
+logs/
+**/__pycache__/
+data/_verify_chrome_profile/
+data/_edge_ext_profile/
+data/snapshots/
+data/help_exports/

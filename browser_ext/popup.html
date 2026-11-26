@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>声伴网页助手</title>
+  <style>
+    :root {
+      --bg: #F7F7F5;
+      --surface: #FFFFFF;
+      --ink: #1C2B29;
+      --ink-muted: #586B68;
+      --accent: #14635C;
+      --accent-dark: #0E4A44;
+      --accent-soft: #E8F2F0;
+      --border: #D9E2E0;
+      --gold: #9A7437;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 320px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif;
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .brand h1 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+    .brand span {
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #ECEFED;
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
+    }
+    .status-pill.online {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: #B9D6D2;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #8D9B98;
+    }
+    .status-pill.online .dot {
+      background: var(--accent);
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .card-label {
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+    .page-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      word-break: break-all;
+    }
+    .meta-row {
+      margin-top: 6px;
+      display: flex;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .meta-row strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .zone-list {
+      list-style: none;
+      margin-top: 6px;
+      max-height: 205px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-right: 2px;
+    }
+    .zone-list::-webkit-scrollbar { width: 5px; }
+    .zone-list::-webkit-scrollbar-track { background: transparent; }
+    .zone-list::-webkit-scrollbar-thumb { background: #CBD7D4; border-radius: 3px; }
+    .zone-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .zone-num {
+      color: var(--accent);
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .zone-count {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .empty-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+      padding: 4px 0;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    button {
+      flex: 1;
+      height: 34px;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #F7F7F5;
+      border: 1px solid var(--accent-dark);
+    }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: #EEF2F1; }
+    .feedback {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--gold);
+      min-height: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <h1>声伴</h1>
+      <span>网页助手 1.2</span>
+    </div>
+    <div id="connPill" class="status-pill">
+      <span class="dot"></span>
+      <span id="connText">检测中</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">当前网页</div>
+    <div id="pageTitle" class="page-title">读取中...</div>
+    <div class="meta-row">
+      <span>识别板块 <strong id="zoneCount">--</strong></span>
+      <span>已滤干扰 <strong id="filteredCount">--</strong></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">动态分区概览</div>
+    <ul id="zoneList" class="zone-list">
+      <li class="empty-hint">按住空格问声伴，或点下方按钮立即扫描当前页面。</li>
+    </ul>
+  </div>
+
+  <div class="actions">
+    <button id="btnScan" class="btn-primary" type="button">扫描当前页面</button>
+    <button id="btnReconnect" class="btn-secondary" type="button">重连主程序</button>
+  </div>
+  <div id="feedback" class="feedback"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
