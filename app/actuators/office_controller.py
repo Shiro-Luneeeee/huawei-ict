@@ -102,9 +102,12 @@ class OfficeController:
         """读取表格概览：工作表、列名、行数（适配报名表查列、报销表概览等）。"""
         path = self.find_file(file_query, (".xlsx", ".xlsm"))
         if not path:
-            return {"ok": False, "error": f"未找到与“{file_query}”匹配的表格文件。"}
+            return {
+                "ok": False,
+                "error": f"我在桌面和常用文件夹里翻了一圈，没找到叫“{file_query}”的表格。要不你跟我说说它存在哪儿，我去那儿给你找？",
+            }
 
-        self._emit_progress(f"正在读取表格《{path.name}》的结构")
+        self._emit_progress(f"正在看《{path.name}》的表头")
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
         try:
             ws = wb.active
@@ -122,7 +125,7 @@ class OfficeController:
             "columns": headers,
             "column_count": len(headers),
             "data_row_count": data_rows,
-            "summary": f"《{path.name}》共 {data_rows} 行数据，包含 {len(headers)} 列：{'、'.join(headers)}。",
+            "summary": f"帮你看了一眼《{path.name}》，里面一共有 {data_rows} 行数据，表头分别是：{'、'.join(headers)}。",
         }
 
     def analyze_excel(
@@ -134,7 +137,10 @@ class OfficeController:
         """精准核算 Excel 表格指定列或指定类别的金额/数值总额，并实时报出进度。"""
         path = self.find_file(file_query, (".xlsx", ".xlsm"))
         if not path:
-            return {"ok": False, "error": f"未找到与“{file_query}”匹配的表格文件。"}
+            return {
+                "ok": False,
+                "error": f"我在桌面和常用文件夹里没找到叫“{file_query}”的表格，没法直接算。要不你跟我说说它放在哪儿了？",
+            }
 
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
         try:
@@ -198,8 +204,7 @@ class OfficeController:
         label = category_filter or col_name
 
         summary = (
-            f"核对《{path.name}》第 {col_num_1based} 列完成，共扫描 {len(data_rows)} 行，"
-            f"命中“{label}”记录 {matched_rows} 条，合计 {total_str} 元。"
+            f"帮你把《{path.name}》从头到尾算了一遍，里面的{label}一共是 {matched_rows} 笔，加起来总共 {total_str} 元。"
         )
         return {
             "ok": True,
@@ -241,13 +246,16 @@ class OfficeController:
         """敏感写入闭环：留存快照 -> 双震硬拦截确认 -> 写入 Word -> 重开文件实证核验。"""
         path = self.find_file(file_query, (".docx",))
         if not path:
-            return {"ok": False, "error": f"未找到与“{file_query}”匹配的 Word 文档。"}
+            return {
+                "ok": False,
+                "error": f"我在常用文件夹里没找到叫“{file_query}”的文档，没法往里添内容。要不你告诉我它存在哪儿，或者干脆新建一份？",
+            }
 
         clean_content = strip_emoji(content_to_append).strip()
         confirm_msg = (
             strip_emoji(confirm_description)
             if confirm_description
-            else f"即将向《{path.name}》末尾写入：{clean_content}。写入后可连按两次退出键撤回"
+            else f"我要往《{path.name}》末尾添上这句：{clean_content}。添完要是觉得不合适，连按两下退出键就能撤回"
         )
 
         # 1. 硬拦截双震确认（AI 无法跳过！）
@@ -260,12 +268,12 @@ class OfficeController:
             return {
                 "ok": False,
                 "cancelled": True,
-                "error": f"已取消向《{path.name}》写入内容，原文档未被改动。",
+                "error": f"好嘞，那就先不往《{path.name}》里写了，原文档一点没动。",
             }
 
         # 2. 操作前自动留存字节级快照
         snap = self.snapshots.snapshot_file(path, description=f"写入《{path.name}》末尾")
-        self._emit_progress(f"已备份快照，正在写入《{path.name}》并核验")
+        self._emit_progress(f"留好备份啦，正往《{path.name}》里添内容")
 
         # 3. 执行写入
         doc = Document(str(path))
@@ -281,7 +289,7 @@ class OfficeController:
         if not verified:
             return {
                 "ok": False,
-                "error": f"写入后实证核验失败，《{path.name}》末尾未检测到目标内容，已保留快照可供撤回。",
+                "error": f"奇怪，我写完回头打开《{path.name}》检查时末尾没看到那句话，不过我提前留好备份了，可以再试一次。",
                 "snapshot_id": snap.snap_id,
             }
 
@@ -294,5 +302,5 @@ class OfficeController:
             "after_paragraphs": len(after_paras),
             "written_text": clean_content,
             "snapshot_id": snap.snap_id,
-            "summary": f"核验通过！已将“{clean_content}”写入《{path.name}》末尾，如需撤销可随时连按两次退出键回滚。",
+            "summary": f"已经帮你把刚才那段话稳稳当当添到《{path.name}》末尾存好啦，万一想反悔，连按两下退出键我就能帮你撤回来。",
         }

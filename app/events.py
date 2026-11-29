@@ -29,6 +29,21 @@ def strip_emoji(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
 
 
+_SENSITIVE_INPUT_RE = re.compile(
+    r"(密码|口令|验证码|通行证|pwd|password|passcode|pin码)\s*(?:是|为|叫|:|：)?\s*([^\s，。！？,!?]{2,32})",
+    re.IGNORECASE,
+)
+
+
+def redact_sensitive_text(text: str) -> str:
+    """对日志/UI 流中的密码与口令做脱敏打码，严禁明文落盘。"""
+    if not text:
+        return ""
+    s = str(text)
+    s = _SENSITIVE_INPUT_RE.sub(lambda m: f"{m.group(1)} ***", s)
+    return s
+
+
 class FeedbackNode(str, Enum):
     """对应总体方案第四章五大即时反馈节点。"""
     IDLE = "idle"

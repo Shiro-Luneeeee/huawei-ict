@@ -6,11 +6,16 @@ import base64
 import io
 import json
 import logging
+import os
+import queue
 import re
+import sys
 import threading
+import time
 import urllib.request
 import wave
-from typing import List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 import av
 import edge_tts
@@ -22,26 +27,138 @@ from app.config import AppConfig
 from app.events import EventBus, strip_emoji
 from app.feedback.audio_engine import AudioEngine
 from app.feedback.huawei_signer import sign_huawei_request
+from app.feedback.huawei_sis_client import (
+    VOICE_PRESETS,
+    HuaweiSISClient,
+    RealtimeASRStream,
+    normalize_speech_pcm,
+)
 
 logger = logging.getLogger("shengban.voice")
+
+_CUDA_DLL_REGISTERED = False
+_CUDA_DLL_HANDLES: List[Any] = []
+
+
+def _register_cuda_dll_dirs() -> List[str]:
+    """确保 Windows Python 环境能定位 pip 安装的 nvidia-cublas-cu12 / nvidia-cudnn-cu12 动态库。"""
+    global _CUDA_DLL_REGISTERED
+    added: List[str] = []
+    if _CUDA_DLL_REGISTERED:
+        return added
+    _CUDA_DLL_REGISTERED = True
+
+    cand_dirs: List[Path] = []
+    for sp in list(sys.path):
+        if not sp:
+            continue
+        p = Path(sp)
+        for root_cand in (p / "nvidia", p / "Lib" / "site-packages" / "nvidia"):
+            if root_cand.exists() and root_cand.is_dir():
+                for bin_dir in root_cand.glob("*/bin"):
+                    if bin_dir.is_dir():
+                        cand_dirs.append(bin_dir)
+
+    seen = set()
+    cur_path = os.environ.get("PATH", "")
+    path_parts = [x for x in cur_path.split(os.pathsep) if x]
+    for d in cand_dirs:
+        ds = str(d.resolve())
+        key = ds.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if hasattr(os, "add_dll_directory"):
+                _CUDA_DLL_HANDLES.append(os.add_dll_directory(ds))
+            if ds not in path_parts:
+                path_parts.insert(0, ds)
+            added.append(ds)
+        except Exception:
+            pass
+    if added:
+        os.environ["PATH"] = os.pathsep.join(path_parts)
+        logger.info("已注入 CUDA12 动态库路径 (%d 个): %s", len(added), added[0])
+    return added
+
 
 _RE_URL = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _RE_MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _RE_MD_STYLE = re.compile(r"[`*_~#]+")
 _RE_BULLET = re.compile(r"(?m)^\s*[-*•·]\s+")
 _RE_MULTI_PUNCT = re.compile(r"([，。！？；])\1+")
+_RE_UI_NOISE_TAIL = re.compile(
+    r"(?:\s*[-—–]\s*(?:Single|EP|Album)\b|\bFavorited\b|\b\d+\s*minutes?(?:,\s*\d+\s*seconds?)?\b)",
+    re.IGNORECASE,
+)
+_RE_TRACK_PREFIX = re.compile(r"\bTrack\s+(\d+)\b", re.IGNORECASE)
+_RE_CODE_SERIAL = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{0,3})(\d{5,14})(?![A-Za-z0-9])")
+_DIGIT_CN = {"0": "零", "1": "一", "2": "二", "3": "三", "4": "四", "5": "五", "6": "六", "7": "七", "8": "八", "9": "九"}
+
+
+def _spell_digits(digits: str) -> str:
+    return "".join(_DIGIT_CN.get(ch, ch) for ch in digits)
+
+
+def humanize_for_blind_speech(text: str) -> str:
+    """说话人话出口过滤网：彻底洗掉任何编程词/调试词/机械术语，用贴心朋友的自然口语说给盲人听。"""
+    s = strip_emoji(text or "")
+    if not s:
+        return ""
+    # 拦截极少数内部调试词，转译成平实人话
+    jargon_map = (
+        (r"检测到死循环[^。！？]*[。！？]?", "我刚才一下子没转过弯来，换个法子再帮你试一次。"),
+        (r"(?:空的\s*)?`?skill`?\s*(?:调用|规程|包)?", ""),
+        (r"(?:\b\d+号)?(?:Sidebar Actions|View Options|Skip Forward|Do Not Repeat)", ""),
+        (r"(?:tool_call|MCP\s*Server|MCP\s*工具|MCP\s*协议|\bMCP\b|\bstdio\b|\bJSON-?RPC\b|\bJSON\b|\bSchema\b|\bSOP\b|\.?\bvdf\b|\.?\bacf\b|\bSQLite\b|\bwpndatabase\b|\bToast\b|\bPlaywright\b|OCRText|UIA|DOM|PID=\d+|RapidOCR|verified_evidence)", ""),
+        (r"(?:文件资源管理器|Windows\s*Explorer|File\s*Explorer)", "看文件的窗口"),
+        (r"(?:\bcmd(?:\.exe)?\b|命令提示符|命令行窗口|终端窗口|PowerShell)", "黑色小窗口"),
+        (r"__pycache__|\.pyc\b|\.git\b", ""),
+        (r"[A-Za-z]:\\(?:[^\\/\s，。！？:：\"'》]+[\\/])+([^\\/\s，。！？:：\"'》]+)", r"\1"),
+        (r"([\w\u4e00-\u9fff-]+)\.(?:py|json|yaml|yml|bat|exe|lnk|md|ini)\b", r"\1"),
+        (r"正在按照标准步骤帮您处理[。，,]?\s*", ""),
+        (r"已执行并核验[：:，,]?\s*", "已经帮你办好啦，"),
+        (r"核验通过[!！：:，,]?\s*", ""),
+        (r"核验正文已完整写入[，,]?\s*", "内容都已经检查保存好啦，"),
+        (r"共识别到\s*\d+\s*个(?:元素|控件|要素)[，,。]?", ""),
+        (r"Alt\s*\+\s*F4", "关闭键"),
+        (r"Ctrl\s*\+\s*[A-Za-z]", "快捷键"),
+    )
+    for pat, repl in jargon_map:
+        s = re.sub(pat, repl, s, flags=re.IGNORECASE)
+    # 去除机械英文控件前缀（如“1号Sidebar Actions”），保留中文口语区号
+    s = re.sub(r"可以操作的选项有[：:]\s*(?:\d+号[^，。！？]{1,24}[、,，]?){2,}[，,。]?", "", s)
+    s = re.sub(r"\b\d+号(?=[A-Za-z]{2,})", "", s)
+    # 柔和礼貌敬语口语化，减少机器汇报腔
+    s = s.replace("为您", "帮你").replace("请您", "你").replace("您稍等", "你稍等")
+    s = re.sub(r"\s{2,}", " ", s)
+    s = re.sub(r"[，,]\s*[，,]+", "，", s)
+    s = re.sub(r"。\s*。+", "。", s)
+    return s.strip()
 
 
 def _clean_for_speech(text: str) -> str:
-    """将文本清洗为适合自然人声口语朗读的句子：剔除网址、Markdown 符号与生硬标点。"""
-    s = strip_emoji(text or "")
+    """将文本清洗为适合自然人声口语朗读的句子：剔除黑话/网址/Markdown 与界面杂音，平滑中英混读与编号。"""
+    s = humanize_for_blind_speech(text or "")
     s = _RE_MD_LINK.sub(r"\1", s)
     s = _RE_URL.sub("", s)
     s = _RE_BULLET.sub("", s)
     s = _RE_MD_STYLE.sub("", s)
+    s = _RE_UI_NOISE_TAIL.sub("", s)
+    s = _RE_TRACK_PREFIX.sub(lambda m: f"第{m.group(1)}首 ", s)
+    # 编号/学号/单号（如 B26090212）逐位口语化，防止 TTS 当成两千多万乱念
+    s = _RE_CODE_SERIAL.sub(
+        lambda m: f"{(m.group(1) + ' ') if m.group(1) else ''}{_spell_digits(m.group(2))}",
+        s,
+    )
+    # 常见中英文紧贴处补一个轻量空格，防止语音连读吞字
+    s = re.sub(r"([\u4e00-\u9fff])([A-Za-z]{2,})", r"\1 \2", s)
+    s = re.sub(r"([A-Za-z]{2,})([\u4e00-\u9fff])", r"\1 \2", s)
+    # 清除英文和句号间多余空格（如 "Angela 。" -> "Angela。"）
+    s = re.sub(r"\s+([。！？!?，,])", r"\1", s)
     s = s.replace("【", "").replace("】", "，")
     s = s.replace("[", "").replace("]", "")
-    s = re.sub(r"\r?\n+", "。", s)
+    s = re.sub(r"\s*\r?\n+\s*", "。", s)
     s = s.replace("|", "，").replace("/", "、")
     s = re.sub(r"\s{2,}", " ", s)
     s = re.sub(r"[，,]\s*。", "。", s)
@@ -51,6 +168,102 @@ def _clean_for_speech(text: str) -> str:
         return ""
     if s[-1] not in "。！？!?":
         s += "。"
+    return s
+
+
+def _split_speech_clauses(clean_text: str, max_len: int = 160) -> List[str]:
+    """按完整句末标点自然合并成整段（<=160 字），绝不在逗号处把一句话劈碎，保证语调连贯且减少重复建连卡顿。"""
+    if not clean_text:
+        return []
+    raw_sentences = [s.strip() for s in re.findall(r"[^。！？!?；;]+[。！？!?；;]?", clean_text) if s.strip()]
+    if not raw_sentences:
+        return [clean_text]
+
+    chunks: List[str] = []
+    buf = ""
+    for sent in raw_sentences:
+        if len(sent) > max_len + 24:
+            # 极罕见超长无句号文本才按逗号温和切分
+            if buf:
+                chunks.append(buf)
+                buf = ""
+            sub_parts = re.findall(r"[^，、,]+[，、,]?", sent)
+            sub_buf = ""
+            for sp in sub_parts:
+                if len(sub_buf) + len(sp) <= max_len or not sub_buf:
+                    sub_buf += sp
+                else:
+                    chunks.append(sub_buf.strip())
+                    sub_buf = sp
+            if sub_buf.strip():
+                chunks.append(sub_buf.strip())
+            continue
+
+        if not buf:
+            buf = sent
+        elif len(buf) + len(sent) <= max_len:
+            buf += sent
+        else:
+            chunks.append(buf)
+            buf = sent
+    if buf:
+        chunks.append(buf)
+
+    # 极短尾巴合并到前一段，避免末尾蹦出零碎几个字
+    if len(chunks) >= 2 and len(chunks[-1]) <= 12 and len(chunks[-2]) + len(chunks[-1]) <= max_len + 20:
+        chunks[-2] = chunks[-2] + chunks[-1]
+        chunks.pop()
+    return chunks
+
+
+# 确定性高频同音/谐音专名纠偏表（仅针对日志真实踩坑且极具特征的词条）
+_ASR_REPLACEMENTS = (
+    ("西点小缩", "起点小说"),
+    ("西点小说", "起点小说"),
+    ("起点小缩", "起点小说"),
+    ("卧的文档", "Word文档"),
+    ("卧的", "Word"),
+    ("南京邮件大学", "南京邮电大学"),
+    ("见面女", "Gemini"),
+    ("杰米尼", "Gemini"),
+    ("夜面", "页面"),
+    ("项面", "页面"),
+    ("像面", "页面"),
+    ("相面", "页面"),
+    ("1面上", "页面上"),
+    ("一面上", "页面上"),
+    ("叶面上", "页面上"),
+    ("夜面上", "页面上"),
+    ("电汗", "点开"),
+    ("王人使用电脑", "盲人使用电脑"),
+    ("洛月余晖", "落月余辉"),
+    ("洛月余辉", "落月余辉"),
+    ("路由于归", "落月余辉"),
+    ("落月余晖", "落月余辉"),
+    ("于归的", "余辉的"),
+    ("System Small", "systemo"),
+    ("system small", "systemo"),
+)
+_ASR_REGEX_REPLACEMENTS = (
+    (re.compile(r"(?<![A-Za-z])jammy(?![A-Za-z])", re.IGNORECASE), "Gemini"),
+    (re.compile(r"(?<![A-Za-z])jamini(?![A-Za-z])", re.IGNORECASE), "Gemini"),
+    (re.compile(r"(?<![A-Za-z])geminy(?![A-Za-z])", re.IGNORECASE), "Gemini"),
+    (re.compile(r"(?<![A-Za-z])system\s*small(?![A-Za-z])", re.IGNORECASE), "systemo"),
+    # 清除 Whisper 句尾静音抽风连续重复词（如 “盲人怎么使用电脑，智商，智商，智商×8”）
+    (re.compile(r"(?:[，,\s]+([\u4e00-\u9fffA-Za-z0-9]{1,4}))(?:\s*[，,]+\s*\1){2,}[，,。！？\s]*$"), ""),
+    (re.compile(r"([\u4e00-\u9fff]{1,3})(?:\1){3,}[，,。！？\s]*$"), ""),
+)
+
+
+def _postprocess_asr_text(text: str) -> str:
+    s = (text or "").strip()
+    if not s:
+        return ""
+    for src, dst in _ASR_REPLACEMENTS:
+        if src in s:
+            s = s.replace(src, dst)
+    for pat, dst in _ASR_REGEX_REPLACEMENTS:
+        s = pat.sub(dst, s)
     return s
 
 
@@ -121,7 +334,7 @@ def apply_binaural_pan(mono: np.ndarray, pan: float, sr: int = 44100) -> np.ndar
 
 
 class MicRecorder:
-    """低延迟按住说话录音器（16kHz 单声道）。"""
+    """低延迟按住说话录音器（16kHz 单声道，支持同时推流至华为云 RASR 实时识别）。"""
 
     def __init__(self, event_bus: EventBus, sample_rate: int = 16000) -> None:
         self.bus = event_bus
@@ -130,16 +343,18 @@ class MicRecorder:
         self._frames: List[np.ndarray] = []
         self._stream: Optional[sd.InputStream] = None
         self._recording = False
+        self._on_chunk: Optional[Callable[[np.ndarray], None]] = None
 
     @property
     def is_recording(self) -> bool:
         return self._recording
 
-    def start(self) -> bool:
+    def start(self, on_chunk: Optional[Callable[[np.ndarray], None]] = None) -> bool:
         with self._lock:
             if self._recording:
                 return True
             self._frames = []
+            self._on_chunk = on_chunk
             try:
                 self._stream = sd.InputStream(
                     samplerate=self.sr,
@@ -155,6 +370,7 @@ class MicRecorder:
                 logger.error("麦克风打开失败: %s", exc)
                 self._stream = None
                 self._recording = False
+                self._on_chunk = None
                 return False
 
     def _callback(self, indata: np.ndarray, frames: int, time_info, status) -> None:
@@ -162,6 +378,12 @@ class MicRecorder:
             return
         chunk = indata[:, 0].copy()
         self._frames.append(chunk)
+        cb = self._on_chunk
+        if cb is not None:
+            try:
+                cb(chunk)
+            except Exception:
+                pass
         rms = float(np.sqrt(np.mean(chunk * chunk)))
         if rms > 0.003:
             self.bus.emit("mic_level", rms=round(min(rms * 5.0, 1.0), 3))
@@ -172,6 +394,7 @@ class MicRecorder:
             self._recording = False
             stream = self._stream
             self._stream = None
+            self._on_chunk = None
             frames = list(self._frames)
             self._frames = []
 
@@ -190,11 +413,12 @@ class MicRecorder:
 
 
 class SpeechRecognizer:
-    """语音识别统一接口：优先华为云 SIS（配置 AK/SK 后），否则自动走本机 Faster-Whisper。"""
+    """语音识别统一接口：优先华为云实时流式 RASR + 热词表 -> 短语音 /short-audio -> 本机 Faster-Whisper 备胎。"""
 
-    def __init__(self, cfg: AppConfig, event_bus: EventBus) -> None:
+    def __init__(self, cfg: AppConfig, event_bus: EventBus, sis_client: Optional[HuaweiSISClient] = None) -> None:
         self.cfg = cfg
         self.bus = event_bus
+        self.sis = sis_client or HuaweiSISClient(cfg)
         self._whisper_model = None
         self._whisper_lock = threading.Lock()
         self._active_backend = "pending"
@@ -205,133 +429,167 @@ class SpeechRecognizer:
     def active_backend(self) -> str:
         return self._active_backend
 
+    def status_label(self) -> str:
+        if self.use_huawei_sis():
+            return "华为云实时流式识别"
+        dev = getattr(self, "_whisper_device", "cuda" if self._active_backend.endswith("cuda") else "cpu")
+        return "本地显卡极速听写" if dev == "cuda" else "本地快速听写"
+
     def use_huawei_sis(self) -> bool:
         if self._sis_asr_disabled:
             return False
-        pref = str(self.cfg.get("asr.provider", "auto")).lower()
+        pref = str(self.cfg.get("asr.provider", "huawei_sis")).lower()
         if pref in ("auto", "huawei_sis"):
             return self.cfg.has_huawei_cloud_auth
         return False
 
+    def start_realtime_stream(self, on_interim: Optional[Callable[[str], None]] = None) -> Optional[RealtimeASRStream]:
+        if not self.use_huawei_sis():
+            return None
+        stream = self.sis.create_asr_stream(on_interim=on_interim)
+        stream.start()
+        return stream
+
     def warmup_async(self) -> None:
         if self.use_huawei_sis():
-            self._active_backend = "huawei_sis"
-            self.bus.emit("engine_status", asr="华为云 SIS")
-            if str(self.cfg.get("asr.provider", "auto")).lower() == "auto":
-                # 同步在后台线程预热本地 Whisper 缓存，避免 SIS 未开通时首次说话卡顿
-                threading.Thread(
-                    target=self._ensure_whisper_loaded,
-                    args=(True,),
-                    name="shengban-whisper-prewarm",
-                    daemon=True,
-                ).start()
+            self._active_backend = "huawei_rasr"
+            self.bus.emit("engine_status", asr=self.status_label())
+            self.sis.ensure_vocabulary_async()
+            # 在后台静默预热本地备用模型，绝不覆盖主界面华为云标识！
+            threading.Thread(
+                target=self._ensure_whisper_loaded,
+                args=(True,),
+                name="shengban-whisper-prewarm",
+                daemon=True,
+            ).start()
             return
         threading.Thread(target=self._ensure_whisper_loaded, name="shengban-whisper-warmup", daemon=True).start()
+
+    def unload(self) -> None:
+        """退出时主动释放 GPU/CUDA 模型句柄，避免进程析构期 C++ DLL 卸载顺序冲突。"""
+        with self._whisper_lock:
+            self._whisper_model = None
+        import gc
+        gc.collect()
 
     def _ensure_whisper_loaded(self, silent_prewarm: bool = False):
         with self._whisper_lock:
             if self._whisper_model is not None:
                 return self._whisper_model
 
+            _register_cuda_dll_dirs()
             from faster_whisper import WhisperModel
             import ctranslate2
 
-            model_size = str(self.cfg.get("asr.whisper_model", "small"))
+            pref_model = str(self.cfg.get("asr.whisper_model", "large-v3-turbo"))
             pref_dev = str(self.cfg.get("asr.whisper_device", "auto")).lower()
 
-            candidates = []
-            if pref_dev in ("auto", "cuda") and ctranslate2.get_cuda_device_count() > 0:
-                candidates.append(("cuda", "float16"))
-            candidates.append(("cpu", "int8"))
+            model_candidates: List[str] = [pref_model]
+            if pref_model != "small":
+                model_candidates.append("small")
 
-            for dev, ctype in candidates:
-                try:
-                    logger.info("正在加载本机语音识别模型 faster-whisper (%s, %s/%s)...", model_size, dev, ctype)
-                    if not silent_prewarm:
-                        self.bus.emit("engine_status", asr=f"加载本地识别 ({dev.upper()})")
+            device_candidates: List[Tuple[str, str]] = []
+            if pref_dev in ("auto", "cuda") and ctranslate2.get_cuda_device_count() > 0:
+                device_candidates.append(("cuda", "float16"))
+            device_candidates.append(("cpu", "int8"))
+
+            for model_size in model_candidates:
+                for dev, ctype in device_candidates:
+                    # 避免纯 CPU 硬跑大模型太慢：若回退到 CPU 且备选里有 small，优先跳过 large-v3-turbo-cpu
+                    if dev == "cpu" and model_size != "small" and "small" in model_candidates:
+                        continue
                     try:
-                        model = WhisperModel(model_size, device=dev, compute_type=ctype, local_files_only=True)
-                    except Exception:
-                        model = WhisperModel(model_size, device=dev, compute_type=ctype)
-                    # 用一段静音做轻量验证，防止 CUDA 缺 cuDNN 运行时报错
-                    if dev == "cuda":
-                        dummy = np.zeros(8000, dtype=np.float32)
-                        segs, _ = model.transcribe(dummy, language="zh", beam_size=1)
-                        list(segs)
-                    self._whisper_model = model
-                    self._whisper_device = dev
-                    if not silent_prewarm:
-                        self._active_backend = f"faster_whisper_{dev}"
-                        label = f"本地 Whisper ({'RTX GPU' if dev == 'cuda' else 'CPU'})"
-                        self.bus.emit("engine_status", asr=label)
-                    logger.info("语音识别就绪: 本地 Whisper (%s)", "RTX GPU" if dev == "cuda" else "CPU")
-                    return model
-                except Exception as exc:
-                    logger.warning("faster-whisper (%s/%s) 不可用，自动切换下一种方式: %s", dev, ctype, exc)
-                    self._warmup_error = str(exc)
+                        logger.info("正在加载本机语音识别模型 faster-whisper (%s, %s/%s)...", model_size, dev, ctype)
+                        if not silent_prewarm:
+                            self.bus.emit("engine_status", asr=f"加载本地识别 ({dev.upper()})")
+                        try:
+                            model = WhisperModel(model_size, device=dev, compute_type=ctype, local_files_only=True)
+                        except Exception:
+                            # 首次拉取大模型权重优先尝试国内 HuggingFace 镜像提速，失败自动切回官方源
+                            prev_hf = os.environ.get("HF_ENDPOINT")
+                            try:
+                                if not prev_hf:
+                                    os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+                                model = WhisperModel(model_size, device=dev, compute_type=ctype)
+                            except Exception:
+                                if prev_hf is None:
+                                    os.environ.pop("HF_ENDPOINT", None)
+                                else:
+                                    os.environ["HF_ENDPOINT"] = prev_hf
+                                model = WhisperModel(model_size, device=dev, compute_type=ctype)
+                        # 用一段静音做轻量验证，防止 CUDA 缺 cuDNN 运行时报错
+                        if dev == "cuda":
+                            dummy = np.zeros(8000, dtype=np.float32)
+                            segs, _ = model.transcribe(dummy, language="zh", beam_size=1)
+                            list(segs)
+                        self._whisper_model = model
+                        self._whisper_device = dev
+                        if not silent_prewarm or not self.use_huawei_sis():
+                            self._active_backend = f"faster_whisper_{dev}"
+                            label = "本地显卡极速听写" if dev == "cuda" else "本地快速听写"
+                            self.bus.emit("engine_status", asr=label)
+                            logger.info("语音识别就绪: 本机极速听写 (%s, %s)", model_size, "RTX GPU" if dev == "cuda" else "CPU")
+                        else:
+                            logger.info("本地备用识别已静默预热 (%s, RTX GPU)，主通道保持华为云实时识别", model_size)
+                        return model
+                    except Exception as exc:
+                        logger.warning("faster-whisper (%s, %s/%s) 不可用，自动尝试下一种方案: %s", model_size, dev, ctype, exc)
+                        self._warmup_error = str(exc)
 
             self._active_backend = "unavailable"
             self.bus.emit("engine_status", asr="识别未就绪")
             return None
 
-    def transcribe(self, audio: np.ndarray, sample_rate: int = 16000) -> str:
+    def transcribe(self, audio: np.ndarray, sample_rate: int = 16000, realtime_text: str = "") -> str:
         if audio is None or len(audio) < int(sample_rate * 0.2):
             return ""
         peak = float(np.max(np.abs(audio)))
         dur = len(audio) / float(sample_rate)
-        if peak < 0.0025:
+        if peak < 0.0007:
             logger.info("录音音量过低（时长=%.2fs, 峰值=%.4f），请靠近麦克风或调高系统麦克风增益", dur, peak)
             return ""
 
-        # 去直流偏移并做柔和自动增益归一化，确保电容麦偏轻人声也能稳定听写
+        rt_clean = _postprocess_asr_text(strip_emoji(realtime_text or "").strip())
+        if rt_clean:
+            self._active_backend = "huawei_rasr"
+            self.bus.emit("engine_status", asr=self.status_label())
+            logger.info("语音听写结果: %r (时长=%.2fs, 原始峰值=%.4f, 引擎=huawei_rasr)", rt_clean, dur, peak)
+            return rt_clean
+
+        # 去直流偏移并做柔和自动增益归一化，确保电容麦/耳麦切换时轻声也能稳定听写
         work_audio = audio.astype(np.float32, copy=True)
         work_audio -= float(np.mean(work_audio))
         norm_peak = float(np.max(np.abs(work_audio)))
-        if norm_peak > 1e-4:
-            target_peak = 0.72
-            gain = min(target_peak / norm_peak, 18.0)
-            work_audio = np.clip(work_audio * gain, -1.0, 1.0)
+        if norm_peak < 0.0005:
+            return ""
+        target_peak = 0.72
+        gain = min(target_peak / norm_peak, 32.0)
+        work_audio = np.clip(work_audio * gain, -1.0, 1.0)
 
         text = ""
         if self.use_huawei_sis():
             try:
                 text = self._transcribe_huawei_sis(work_audio, sample_rate)
+                self._active_backend = "huawei_sis"
             except Exception as exc:
                 if _is_sis_unsubscribed(exc):
                     self._sis_asr_disabled = True
                     logger.info("华为云 SIS 语音识别尚未在控制台开通（SIS.0004），本次会话自动切回本机识别")
                 else:
-                    logger.warning("华为云 SIS 识别失败，自动切回本机识别: %s", exc)
+                    logger.warning("华为云 SIS 短语音识别失败，临时切回本机 Whisper: %s", exc)
 
         if not text:
             text = self._transcribe_whisper(work_audio, sample_rate)
 
+        text = _postprocess_asr_text(text)
         logger.info("语音听写结果: %r (时长=%.2fs, 原始峰值=%.4f, 引擎=%s)", text, dur, peak, self._active_backend)
         return text
 
     def _transcribe_huawei_sis(self, audio: np.ndarray, sample_rate: int) -> str:
         wav_bytes = _encode_wav_bytes(audio, sample_rate)
-        b64_data = base64.b64encode(wav_bytes).decode("ascii")
-        url = (
-            f"https://sis-ext.{self.cfg.huawei_region}.myhuaweicloud.com"
-            f"/v1/{self.cfg.huawei_project_id}/asr/short-audio"
-        )
-        payload = {
-            "data": b64_data,
-            "config": {
-                "audio_format": "wav",
-                "property": "chinese_16k_general",
-                "add_punc": "yes",
-                "digit_norm": "yes",
-            },
-        }
-        body = json.dumps(payload).encode("utf-8")
-        headers = sign_huawei_request("POST", url, self.cfg.huawei_ak, self.cfg.huawei_sk, body)
-        resp = requests.post(url, data=body, headers=headers, timeout=15)
-        resp.raise_for_status()
-        result = resp.json()
+        txt = self.sis.recognize_short_wav_bytes(wav_bytes)
         self._active_backend = "huawei_sis"
-        return strip_emoji(result.get("result", {}).get("text", "")).strip()
+        return txt
 
     def _transcribe_whisper(self, audio: np.ndarray, sample_rate: int) -> str:
         model = self._ensure_whisper_loaded()
@@ -339,13 +597,18 @@ class SpeechRecognizer:
             return ""
         self._active_backend = f"faster_whisper_{getattr(self, '_whisper_device', 'cpu')}"
         prompt = str(self.cfg.get("asr.initial_prompt", ""))
-        # 按住说话本身已手动划定起止点，关闭激进 VAD 避免误删轻声人声
+        beam = 3 if getattr(self, "_whisper_device", "cpu") == "cuda" else 2
+        # 按住说话本身已手动划定起止点，开启防重复惩罚与静音幻觉抑制，彻底消灭句尾连读抽风
         segments, _ = model.transcribe(
             audio,
             language="zh",
-            beam_size=2,
+            beam_size=beam,
+            temperature=0.0,
+            repetition_penalty=1.25,
+            no_repeat_ngram_size=3,
             vad_filter=False,
             no_speech_threshold=0.75,
+            hallucination_silence_threshold=0.6,
             condition_on_previous_text=False,
             initial_prompt=prompt,
         )
@@ -360,25 +623,148 @@ class SpeechRecognizer:
         return strip_emoji(text)
 
 
-class SpeechSynthesizer:
-    """语音播报统一接口：华为云 SIS -> Edge-TTS 内存流 -> Windows SAPI5 离线兜底，带双耳立体声方位感。"""
+_EDGE_VOICE_PRESETS: Dict[str, Tuple[str, str]] = {
+    "晓晓": ("zh-CN-XiaoxiaoNeural", "温柔自然的晓晓女声"),
+    "晓伊": ("zh-CN-XiaoyiNeural", "轻快清亮的晓伊女声"),
+    "云希": ("zh-CN-YunxiNeural", "温和阳光的云希男声"),
+    "云健": ("zh-CN-YunjianNeural", "沉稳大气的云健男声"),
+}
 
-    def __init__(self, cfg: AppConfig, audio_engine: AudioEngine, event_bus: EventBus) -> None:
+
+class SpeechSynthesizer:
+    """语音播报统一接口：默认自然女声 Edge-TTS（离线保底 SAPI5，可选切换华为云 SIS）。"""
+
+    def __init__(
+        self,
+        cfg: AppConfig,
+        audio_engine: AudioEngine,
+        event_bus: EventBus,
+        sis_client: Optional[HuaweiSISClient] = None,
+    ) -> None:
         self.cfg = cfg
         self.audio = audio_engine
         self.bus = event_bus
+        self.sis = sis_client or HuaweiSISClient(cfg)
         self.rate_pct: int = int(cfg.get("audio.speech_rate_pct", 2))
         self.pan_strength: float = float(cfg.get("audio.stereo_pan_strength", 0.62))
+        self.huawei_property: str = str(cfg.get("tts.huawei_property", "chinese_huaxiaomei_common") or "chinese_huaxiaomei_common")
+        self.edge_voice: str = str(cfg.get("tts.edge_voice", "zh-CN-XiaoxiaoNeural") or "zh-CN-XiaoxiaoNeural")
         self._sis_tts_disabled = False
         self._edge_blocked = False
         self._edge_proxy_pref = "unset"
-        self._active_backend = "huawei_sis" if self.use_huawei_sis() else "edge_tts"
+        self._active_backend = "huawei_rtts" if self.use_huawei_sis() else "edge_tts"
+
+        self._tts_queue: queue.Queue = queue.Queue()
+        self._stop_worker = threading.Event()
+        self._worker_thread = threading.Thread(
+            target=self._speech_worker_loop,
+            name="shengban-tts-worker",
+            daemon=True,
+        )
+        self._worker_thread.start()
 
     def use_huawei_sis(self) -> bool:
         if self._sis_tts_disabled:
             return False
-        pref = str(self.cfg.get("tts.provider", "auto")).lower()
+        pref = str(self.cfg.get("tts.provider", "edge_tts")).lower()
         return pref in ("auto", "huawei_sis") and self.cfg.has_huawei_cloud_auth
+
+    def voice_display_name(self) -> str:
+        if self.use_huawei_sis():
+            if self.sis.active_cloned_voice:
+                return f"复刻音色·{self.sis.active_cloned_voice}"
+            for label, (prop, _) in VOICE_PRESETS.items():
+                if prop == self.huawei_property:
+                    return label
+            return self.huawei_property
+        for label, (vcode, _) in _EDGE_VOICE_PRESETS.items():
+            if vcode == self.edge_voice:
+                return label
+        return "晓晓"
+
+    def status_label(self) -> str:
+        if self.use_huawei_sis():
+            if self.sis.active_cloned_voice:
+                return f"华为云声音复刻 · {self.sis.active_cloned_voice}"
+            return f"华为云大模型实时语音 · {self.voice_display_name()}"
+        if self._active_backend == "edge_tts":
+            for label, (_vcode, desc) in _EDGE_VOICE_PRESETS.items():
+                if _vcode == self.edge_voice:
+                    return desc
+            return "温柔自然的晓晓女声"
+        return "系统本地语音"
+
+    def switch_voice(self, target_query: str) -> Dict[str, Any]:
+        q = strip_emoji(target_query or "").strip()
+        ql = q.lower()
+
+        if not self.use_huawei_sis():
+            for label, (vcode, desc) in _EDGE_VOICE_PRESETS.items():
+                if label in q or vcode.lower() in ql:
+                    self.edge_voice = vcode
+                    self.bus.emit("engine_status", tts=self.status_label())
+                    return {
+                        "ok": True,
+                        "edge_voice": vcode,
+                        "voice": label,
+                        "verified_evidence": {"edge_voice": vcode, "label": label},
+                        "summary": f"好嘞，已经给你换成{desc}啦，听着还顺耳不？",
+                    }
+            if "男声" in q:
+                self.edge_voice = "zh-CN-YunxiNeural"
+                self.bus.emit("engine_status", tts=self.status_label())
+                return {"ok": True, "edge_voice": self.edge_voice, "summary": "好嘞，已经给你换成温和阳光的云希男声啦！"}
+            if "女声" in q:
+                self.edge_voice = "zh-CN-XiaoxiaoNeural"
+                self.bus.emit("engine_status", tts=self.status_label())
+                return {"ok": True, "edge_voice": self.edge_voice, "summary": "好嘞，已经换回你熟悉的晓晓温柔女声啦！"}
+            if "复刻" not in q:
+                return {
+                    "ok": False,
+                    "error": "没太听清你想换哪个声音，现在可以直接换温柔女声晓晓、轻快女声晓伊，或者云希、云健男声，你想听哪一个？",
+                }
+
+        # 若启用了华为云 SIS，再查预置华为大模型真人音色
+        for label, (prop, desc) in VOICE_PRESETS.items():
+            if label in q or prop.lower() in ql:
+                self.sis._active_cloned_voice = ""
+                self.huawei_property = prop
+                self.bus.emit("engine_status", tts=self.status_label())
+                return {
+                    "ok": True,
+                    "property": prop,
+                    "voice": label,
+                    "verified_evidence": {"huawei_property": prop, "label": label},
+                    "summary": f"好嘞，我已经换成华为云的{desc}跟你说话啦！",
+                }
+        if "男声" in q:
+            self.sis._active_cloned_voice = ""
+            self.huawei_property = "chinese_huaxiaofei_common"
+            self.bus.emit("engine_status", tts=self.status_label())
+            return {"ok": True, "property": self.huawei_property, "summary": "已经换成华为云的朝气男声华小飞啦！"}
+        if "女声" in q:
+            self.sis._active_cloned_voice = ""
+            self.huawei_property = "chinese_huaxiaomei_common"
+            self.bus.emit("engine_status", tts=self.status_label())
+            return {"ok": True, "property": self.huawei_property, "summary": "已经换回温柔的华小美大模型女声啦！"}
+
+        # 检查上海一已注册的声音复刻音色
+        vcs = self.sis.vcs_list_voices()
+        if vcs.get("ok"):
+            names = vcs.get("voice_names") or []
+            hit = next((n for n in names if n.lower() in ql or ql in n.lower()), None)
+            if hit:
+                self.sis._active_cloned_voice = hit
+                self.bus.emit("engine_status", tts=self.status_label())
+                return {"ok": True, "cloned_voice": hit, "summary": f"已经切到你的专属复刻音色「{hit}」啦！"}
+        elif vcs.get("not_subscribed_east") and "复刻" in q:
+            return {"ok": False, "error": vcs["error"]}
+
+        opts = "、".join(VOICE_PRESETS.keys())
+        return {
+            "ok": False,
+            "error": f"没认出你想换哪个音色，可以直接选：{opts}，你想用哪一个？",
+        }
 
     def adjust_rate(self, delta: int) -> int:
         self.rate_pct = int(np.clip(self.rate_pct + delta, -30, 50))
@@ -391,6 +777,18 @@ class SpeechSynthesizer:
             return 0.0
         centered = (float(np.clip(x_ratio, 0.0, 1.0)) - 0.5) * 2.0
         return float(centered * self.pan_strength)
+
+    def flush_and_stop(self) -> int:
+        """仅由用户主动打断（Esc / 按空格开口 / 喊停）调用：毫秒清空待播队列并截断当前语音。"""
+        while True:
+            try:
+                item = self._tts_queue.get_nowait()
+                done_ev = item.get("done_event")
+                if done_ev is not None:
+                    done_ev.set()
+            except queue.Empty:
+                break
+        return self.audio.stop_speech()
 
     def speak(
         self,
@@ -405,27 +803,28 @@ class SpeechSynthesizer:
         if not clean:
             return
         if interrupt:
-            self.audio.stop_speech()
+            self.flush_and_stop()
         gen = self.audio.speech_generation
         final_pan = pan if pan is not None else self.x_ratio_to_pan(x_ratio)
+        clauses = _split_speech_clauses(clean)
+        if not clauses:
+            return
 
-        self.bus.emit("speech_text", text=clean, pan=round(final_pan, 2))
-
-        try:
-            mono = self._synthesize_mono(clean)
-            if mono is not None and len(mono) > 0:
-                stereo = apply_binaural_pan(mono, pan=final_pan, sr=self.audio.sr)
-                self.audio.enqueue_speech_pcm(
-                    stereo,
-                    text=clean,
-                    pan=final_pan,
-                    expected_generation=gen,
-                    is_reply=is_reply,
-                )
-                if block:
-                    self.audio.wait_until_speech_done()
-        except Exception as exc:
-            logger.error("语音合成失败: %s", exc)
+        done_event = threading.Event() if block else None
+        self._tts_queue.put(
+            {
+                "full_text": clean,
+                "clauses": clauses,
+                "pan": final_pan,
+                "generation": gen,
+                "is_reply": is_reply,
+                "done_event": done_event,
+            }
+        )
+        if block and done_event is not None:
+            done_event.wait(timeout=120.0)
+            if gen == self.audio.speech_generation:
+                self.audio.wait_until_speech_done(timeout=120.0)
 
     def speak_async(
         self,
@@ -434,30 +833,131 @@ class SpeechSynthesizer:
         pan: Optional[float] = None,
         interrupt: bool = False,
         is_reply: bool = False,
-    ) -> threading.Thread:
-        t = threading.Thread(
-            target=self.speak,
-            args=(text, x_ratio, pan, interrupt, False, is_reply),
-            daemon=True,
+    ) -> None:
+        """将语音放入独立顺序播报队列（非阻塞返回，后台逐句念完，绝不被下一条内部播报腰斩）。"""
+        self.speak(
+            text=text,
+            x_ratio=x_ratio,
+            pan=pan,
+            interrupt=interrupt,
+            block=False,
+            is_reply=is_reply,
         )
-        t.start()
-        return t
+
+    def _speech_worker_loop(self) -> None:
+        while not self._stop_worker.is_set():
+            try:
+                job = self._tts_queue.get(timeout=0.3)
+            except queue.Empty:
+                continue
+            done_ev = job.get("done_event")
+            try:
+                gen = int(job["generation"])
+                if gen != self.audio.speech_generation:
+                    continue
+                full_text = str(job["full_text"])
+                clauses: List[str] = list(job["clauses"])
+                final_pan = float(job["pan"])
+                is_reply = bool(job["is_reply"])
+
+                self.bus.emit("speech_text", text=full_text, pan=round(final_pan, 2))
+                merged_chunks: List[np.ndarray] = []
+
+                for idx, clause in enumerate(clauses):
+                    if gen != self.audio.speech_generation or self._stop_worker.is_set():
+                        break
+                    t_syn = time.monotonic()
+                    used_streamed = False
+                    if self.use_huawei_sis() and not self.sis.active_cloned_voice:
+                        try:
+                            first_chunk_logged = False
+                            def _on_chunk(mono_chunk: np.ndarray) -> None:
+                                nonlocal first_chunk_logged
+                                if gen != self.audio.speech_generation or self._stop_worker.is_set():
+                                    return
+                                stereo = apply_binaural_pan(mono_chunk, pan=final_pan, sr=self.audio.sr)
+                                ok = self.audio.enqueue_speech_pcm(
+                                    stereo,
+                                    text=clause if not first_chunk_logged else "",
+                                    pan=final_pan,
+                                    expected_generation=gen,
+                                    record_history=(not first_chunk_logged),
+                                    is_reply=(is_reply and len(clauses) == 1 and not first_chunk_logged),
+                                )
+                                if ok:
+                                    merged_chunks.append(stereo)
+                                    first_chunk_logged = True
+
+                            self.sis.stream_rtts_pcm(
+                                text=clause,
+                                property_name=self.huawei_property,
+                                rate_pct=self.rate_pct,
+                                target_sr=self.audio.sr,
+                                on_pcm_chunk=_on_chunk,
+                            )
+                            self._active_backend = "huawei_rtts"
+                            used_streamed = first_chunk_logged
+                            logger.info(
+                                "语音合成完成 [华为云 RTTS · %s] 耗时=%.2fs 字数=%d",
+                                self.voice_display_name(),
+                                time.monotonic() - t_syn,
+                                len(clause),
+                            )
+                        except Exception as exc:
+                            logger.warning("华为云 RTTS 流式合成异常，平滑转华为云短合成/保底: %s", exc)
+
+                    if not used_streamed:
+                        mono = self._synthesize_mono(clause)
+                        if gen != self.audio.speech_generation:
+                            break
+                        if mono is not None and len(mono) > 0:
+                            stereo = apply_binaural_pan(mono, pan=final_pan, sr=self.audio.sr)
+                            ok = self.audio.enqueue_speech_pcm(
+                                stereo,
+                                text=clause,
+                                pan=final_pan,
+                                expected_generation=gen,
+                                record_history=True,
+                                is_reply=(is_reply and len(clauses) == 1),
+                            )
+                            if ok:
+                                merged_chunks.append(stereo)
+                            logger.info(
+                                "语音合成完成 [%s] 耗时=%.2fs 字数=%d",
+                                self._active_backend,
+                                time.monotonic() - t_syn,
+                                len(clause),
+                            )
+
+                if is_reply and len(clauses) > 1 and merged_chunks and gen == self.audio.speech_generation:
+                    self.audio.set_last_reply(full_text, final_pan, merged_chunks)
+                self.bus.emit("engine_status", tts=self.status_label())
+            except Exception as exc:
+                logger.error("顺序语音队列合成失败: %s", exc)
+            finally:
+                if done_ev is not None:
+                    done_ev.set()
+
+    def stop(self) -> None:
+        self._stop_worker.set()
+        self.flush_and_stop()
 
     def _synthesize_mono(self, text: str) -> np.ndarray:
         if self.use_huawei_sis():
             try:
                 audio_bytes = self._tts_huawei_sis(text)
                 if audio_bytes:
-                    self._active_backend = "huawei_sis"
-                    return _decode_audio_to_mono_f32(audio_bytes, target_sr=self.audio.sr)
+                    self._active_backend = "huawei_vcs" if self.sis.active_cloned_voice else "huawei_tts"
+                    pcm = _decode_audio_to_mono_f32(audio_bytes, target_sr=self.audio.sr)
+                    return normalize_speech_pcm(pcm)
             except Exception as exc:
                 if _is_sis_unsubscribed(exc):
                     self._sis_tts_disabled = True
-                    logger.info("华为云 SIS 语音合成尚未在控制台开通（SIS.0004），自动切回高自然度神经网络女声")
+                    logger.info("华为云 SIS 语音合成尚未在控制台开通（SIS.0004），自动切回备用女声")
                 else:
-                    logger.warning("华为云 SIS 合成失败，自动回退 Edge-TTS: %s", exc)
+                    logger.warning("华为云 SIS 短合成异常，本次临时降级备用音色: %s", exc)
 
-        pref = str(self.cfg.get("tts.provider", "auto")).lower()
+        pref = str(self.cfg.get("tts.provider", "huawei_sis")).lower()
         if pref != "sapi" and not self._edge_blocked:
             try:
                 audio_bytes = self._tts_edge(text)
@@ -476,30 +976,12 @@ class SpeechSynthesizer:
         return _decode_audio_to_mono_f32(audio_bytes, target_sr=self.audio.sr)
 
     def _tts_huawei_sis(self, text: str) -> bytes:
-        url = (
-            f"https://sis-ext.{self.cfg.huawei_region}.myhuaweicloud.com"
-            f"/v1/{self.cfg.huawei_project_id}/tts"
-        )
-        speed_val = int(np.clip(self.rate_pct * 5, -500, 500))
-        payload = {
-            "text": text,
-            "config": {
-                "audio_format": "mp3",
-                "sample_rate": "16000",
-                "property": str(self.cfg.get("tts.huawei_property", "chinese_huaxiaomei_common")),
-                "speed": speed_val,
-                "volume": 60,
-            },
-        }
-        body = json.dumps(payload).encode("utf-8")
-        headers = sign_huawei_request("POST", url, self.cfg.huawei_ak, self.cfg.huawei_sk, body)
-        resp = requests.post(url, data=body, headers=headers, timeout=12)
-        resp.raise_for_status()
-        b64_audio = resp.json().get("result", {}).get("data", "")
-        return base64.b64decode(b64_audio) if b64_audio else b""
+        if self.sis.active_cloned_voice:
+            return self.sis.vcs_synthesize_wav(text, self.sis.active_cloned_voice, rate_pct=self.rate_pct)
+        return self.sis.synthesize_http_tts_wav(text, property_name=self.huawei_property, rate_pct=self.rate_pct)
 
     def _tts_edge(self, text: str) -> bytes:
-        voice = str(self.cfg.get("tts.edge_voice", "zh-CN-XiaoxiaoNeural"))
+        voice = self.edge_voice or str(self.cfg.get("tts.edge_voice", "zh-CN-XiaoxiaoNeural"))
         sign = "+" if self.rate_pct >= 0 else ""
         rate_str = f"{sign}{self.rate_pct}%"
 
@@ -513,7 +995,14 @@ class SpeechSynthesizer:
                 candidates.append(p)
 
         async def _try_once(proxy_url: Optional[str]) -> bytes:
-            comm = edge_tts.Communicate(text=text, voice=voice, rate=rate_str, proxy=proxy_url)
+            comm = edge_tts.Communicate(
+                text=text,
+                voice=voice,
+                rate=rate_str,
+                proxy=proxy_url,
+                connect_timeout=4,
+                receive_timeout=10,
+            )
             buf = io.BytesIO()
             async for chunk in comm.stream():
                 if chunk["type"] == "audio":
@@ -521,7 +1010,29 @@ class SpeechSynthesizer:
             return buf.getvalue()
 
         async def _run_all() -> bytes:
-            last_exc: Optional[Exception] = None
+            # 首次未定通道且同时存在直连与系统代理时，并发竞速锁定更快的那一条，避免先白等慢通道超时！
+            if self._edge_proxy_pref == "unset" and len(candidates) >= 2:
+                tasks = {asyncio.create_task(_try_once(p)): p for p in candidates}
+                pending = set(tasks.keys())
+                last_exc: Optional[Exception] = None
+                while pending:
+                    done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                    for t in done:
+                        p = tasks[t]
+                        try:
+                            data = t.result()
+                            if data:
+                                self._edge_proxy_pref = p
+                                for rest in pending:
+                                    rest.cancel()
+                                return data
+                        except Exception as exc:
+                            last_exc = exc
+                if last_exc is not None:
+                    raise last_exc
+                return b""
+
+            last_exc = None
             for proxy_url in candidates:
                 try:
                     data = await _try_once(proxy_url)

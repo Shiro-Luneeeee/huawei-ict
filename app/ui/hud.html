@@ -724,8 +724,17 @@
         document.getElementById('snapLabel').textContent = `快照 ${p.snapshots || 0}`;
         appendLog(`声伴已启动 · ${p.cli_status || ''}`);
         break;
-      case 'engine_status':
-        if (p.asr) document.getElementById('asrLabel').textContent = _stripEmojiStr(p.asr);
+      case 'engine_status': {
+        const lbl = document.getElementById('asrLabel');
+        const curAsr = lbl.dataset.asr || '华为云实时识别';
+        const curTts = lbl.dataset.tts || '华为云大模型语音';
+        if (p.asr) lbl.dataset.asr = _stripEmojiStr(p.asr);
+        if (p.tts) lbl.dataset.tts = _stripEmojiStr(p.tts);
+        lbl.textContent = `${lbl.dataset.asr || curAsr} · ${lbl.dataset.tts || curTts}`;
+        break;
+      }
+      case 'interim_transcript':
+        if (p.text) setLiveBar(`正在听：${p.text}`, false);
         break;
       case 'listening_state': {
         const pill = document.getElementById('listenPill');

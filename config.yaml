@@ -16,8 +16,9 @@ input:
 audio:
   output_sample_rate: 44100
   input_sample_rate: 16000
+  output_device: ""         # 留空跟随系统默认；如想指定耳机/音箱可填如 "Realtek" 或 "M-Audio"
   blocksize: 512
-  speech_volume: 0.92
+  speech_volume: 0.96
   buzz_volume: 0.72
   speech_rate_pct: 2        # -30 ~ +50 (%)，+2% 更贴近自然平和的真人聊天语速
   stereo_pan_strength: 0.62 # 0.0 (关闭方位感) ~ 0.85 (强左右耳区分)
@@ -25,21 +26,21 @@ audio:
   watchdog_interval_sec: 3.0
 
 asr:
-  # "auto": 有华为云 SIS 凭证则走华为云 SIS，否则自动使用本机 faster-whisper
-  # "huawei_sis" | "faster_whisper"
-  provider: "auto"
-  whisper_model: "small"
-  whisper_device: "cpu"     # 本机未装 CUDA12 cublas DLL，直走 CPU int8 启动更快（约1秒就绪）
-  initial_prompt: "声伴，1号，2号，3号，搜索框，商品列表，筛选区，结算，差旅费，报销表，月度汇总，微信，工作群，报名表，确认，取消，撤回。"
+  # "faster_whisper": 本机 RTX 5060 GPU (cuda/float16) 0.3s 极速识别（稳定零网络卡顿，也可按需改回 "huawei_sis"）
+  # "auto" | "huawei_sis" | "faster_whisper"
+  provider: "faster_whisper"
+  whisper_model: "large-v3-turbo"
+  whisper_device: "auto"    # 优先 RTX 5060 GPU (cuda/float16) 约 0.3s 极速识别，不可用自动回退 CPU
+  initial_prompt: "声伴，Apple Music，苹果音乐，Steam，Gemini，Chrome，Edge，Word，Excel，微信，起点中文网，起点小说，systemo，歌单，播放列表，最后一首，最近添加，盲人，视障，南京邮电大学，1号，2号，3号，确认，取消，撤回。"
 
 tts:
-  # "auto": 有华为云 SIS 凭证则走华为云 SIS，否则自动使用 edge-tts（断网回退 Windows SAPI）
-  # "huawei_sis" | "edge_tts" | "sapi"
-  provider: "auto"
-  # edge_voice 可选：zh-CN-XiaoxiaoNeural（温暖松弛聊天女声）、zh-CN-XiaoyiNeural（轻快女声）、zh-CN-YunxiNeural（温和男声）
-  edge_voice: "zh-CN-XiaoxiaoNeural"
-  # huawei_property 可选：chinese_huaxiaomei_common（华小美温柔女声）、chinese_huaxiaowen_common（华小雯柔美女声）、chinese_huaxiaoxia_common（华小夏热情女声）
+  # "edge_tts": 前期验证最自然流畅的 24kHz 晓晓真人感女声（断网自动兜底 SAPI5；也可按需切换）
+  # "auto" | "huawei_sis" | "edge_tts" | "sapi"
+  provider: "edge_tts"
+  # 备选华为云 RTTS 音色配置（仅在切到 huawei_sis 时使用）：
   huawei_property: "chinese_huaxiaomei_common"
+  cloned_voice: ""
+  edge_voice: "zh-CN-XiaoxiaoNeural"
 
 ocr:
   # "auto": 有华为云 OCR 凭证则走华为云 OCR，否则自动使用本地 RapidOCR
@@ -47,13 +48,24 @@ ocr:
   provider: "auto"
 
 brain:
-  # "codearts_cli": 默认直调华为云 CodeArts CLI (codearts run --format json)
-  # 若尚未配置 CODEARTS_CLI_AK/SK，将自动提示并平滑降级为本地直连执行引擎
+  # "constrained_mcp": 100% 原生多源 MCP 总线 + 6 大领域 SKILL.md + 四步状态机强约束调度
+  # "codearts_cli": 强约束状态机优先对接华为云 CodeArts CLI (deepseek-v4.1-flash) 挂载受限 SKILL/MCP
   mode: "codearts_cli"
   codearts_exe: ""          # 留空自动探测 %USERPROFILE%\.codeartsdoer\installers\bin\codearts.exe
-  codearts_model: ""        # 留空使用 CodeArts CLI 默认模型
+  codearts_model: "huaweicloud-maas/deepseek-v4.1-flash"  # 极速正式版 DeepSeek-V4.1-Flash（零排队、工具链稳健秒回）
+  cli_thinking: false       # 语音交互关闭慢速深度思考，多步操作更快更稳
   cli_timeout_sec: 120
+  use_serve_daemon: true    # 启用热常驻 codearts serve 守护服务（5组MCP常驻在线，消除冷启动，流式推送实时步骤报幕）
+  serve_port: 18771
   auto_fallback_local: true
+
+mcp:
+  # 所有内置 4 组 MCP Server (shengban_office_mcp / shengban_media_mcp / shengban_web_mcp / shengban_comm_mcp) 由 MCPHub 自动拉起
+  # 可按需启用外部开源 MCP Server（例如官方 @playwright/mcp）
+  servers:
+    playwright:
+      enabled: false
+      command: ["npx.cmd", "-y", "@playwright/mcp@latest"]
 
 web:
   # 浏览器插件通信：同时支持 Chrome Native Messaging（零端口）与仅本机回环调试桥（127.0.0.1）

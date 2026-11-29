@@ -1,6 +1,0 @@
-2026/11/23-22:11:27.413 1fe90 Reusing MANIFEST C:\work\shengban_usb_app\data\_verify_v2_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
-2026/11/23-22:11:27.414 1fe90 Recovering log #39
-2026/11/23-22:11:27.414 1fe90 Reusing old log C:\work\shengban_usb_app\data\_verify_v2_profile\Default\EdgeCoupons/coupons_data.db/000039.log 
-2026/11/23-22:11:27.433 233b4 Level-0 table #43: started
-2026/11/23-22:11:27.437 233b4 Level-0 table #43: 683444 bytes OK
-2026/11/23-22:11:27.438 233b4 Delete type=0 #39
