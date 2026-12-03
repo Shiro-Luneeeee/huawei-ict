@@ -435,7 +435,7 @@ public class VolCtrl {{
                 return {"ok": True, "summary": "刚才检查了一下，当前前台软件并没有卡死未响应。"}
             approved = self.confirm.request_confirmation(
                 action_type="kill_hung_app",
-                summary=f"检测到《{fg_title}》已经卡死未响应，即将强制关闭它",
+                summary=f"《{fg_title}》没有响应，即将强制关闭它，未保存的内容可能丢失",
                 details={"pid": fg_pid, "title": fg_title},
                 pan=0.0,
             )

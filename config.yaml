@@ -49,10 +49,10 @@ ocr:
 
 brain:
   # "constrained_mcp": 100% 原生多源 MCP 总线 + 6 大领域 SKILL.md + 四步状态机强约束调度
-  # "codearts_cli": 强约束状态机优先对接华为云 CodeArts CLI (deepseek-v4.1-flash) 挂载受限 SKILL/MCP
+  # "codearts_cli": 强约束状态机优先对接华为云 CodeArts CLI (deepseek-v4.1-flash-1017) 挂载受限 SKILL/MCP
   mode: "codearts_cli"
   codearts_exe: ""          # 留空自动探测 %USERPROFILE%\.codeartsdoer\installers\bin\codearts.exe
-  codearts_model: "huaweicloud-maas/deepseek-v4.1-flash"  # 极速正式版 DeepSeek-V4.1-Flash（零排队、工具链稳健秒回）
+  codearts_model: "huaweicloud-maas/deepseek-v4.1-flash-1017"  # 当前 CLI 模型列表中的 DeepSeek-V4.1-Flash
   cli_thinking: false       # 语音交互关闭慢速深度思考，多步操作更快更稳
   cli_timeout_sec: 120
   use_serve_daemon: true    # 启用热常驻 codearts serve 守护服务（5组MCP常驻在线，消除冷启动，流式推送实时步骤报幕）

@@ -14,6 +14,7 @@ import threading
 import time
 import urllib.request
 import wave
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -493,8 +494,11 @@ class SpeechRecognizer:
                 device_candidates.append(("cuda", "float16"))
             device_candidates.append(("cpu", "int8"))
 
+            cuda_runtime_broken = False
             for model_size in model_candidates:
                 for dev, ctype in device_candidates:
+                    if dev == "cuda" and cuda_runtime_broken:
+                        continue
                     # 避免纯 CPU 硬跑大模型太慢：若回退到 CPU 且备选里有 small，优先跳过 large-v3-turbo-cpu
                     if dev == "cpu" and model_size != "small" and "small" in model_candidates:
                         continue
@@ -534,6 +538,8 @@ class SpeechRecognizer:
                         return model
                     except Exception as exc:
                         logger.warning("faster-whisper (%s, %s/%s) 不可用，自动尝试下一种方案: %s", model_size, dev, ctype, exc)
+                        if dev == "cuda" and any(name in str(exc).lower() for name in ("cublas64_12.dll", "cudnn64_9.dll")):
+                            cuda_runtime_broken = True
                         self._warmup_error = str(exc)
 
             self._active_backend = "unavailable"
@@ -634,6 +640,9 @@ _EDGE_VOICE_PRESETS: Dict[str, Tuple[str, str]] = {
 class SpeechSynthesizer:
     """语音播报统一接口：默认自然女声 Edge-TTS（离线保底 SAPI5，可选切换华为云 SIS）。"""
 
+    MIN_RATE_PCT = -30
+    MAX_RATE_PCT = 50
+
     def __init__(
         self,
         cfg: AppConfig,
@@ -645,7 +654,8 @@ class SpeechSynthesizer:
         self.audio = audio_engine
         self.bus = event_bus
         self.sis = sis_client or HuaweiSISClient(cfg)
-        self.rate_pct: int = int(cfg.get("audio.speech_rate_pct", 2))
+        initial_rate = int(cfg.get("audio.speech_rate_pct", 2))
+        self.rate_pct = int(np.clip(initial_rate, self.MIN_RATE_PCT, self.MAX_RATE_PCT))
         self.pan_strength: float = float(cfg.get("audio.stereo_pan_strength", 0.62))
         self.huawei_property: str = str(cfg.get("tts.huawei_property", "chinese_huaxiaomei_common") or "chinese_huaxiaomei_common")
         self.edge_voice: str = str(cfg.get("tts.edge_voice", "zh-CN-XiaoxiaoNeural") or "zh-CN-XiaoxiaoNeural")
@@ -655,6 +665,8 @@ class SpeechSynthesizer:
         self._active_backend = "huawei_rtts" if self.use_huawei_sis() else "edge_tts"
 
         self._tts_queue: queue.Queue = queue.Queue()
+        # 只在播报线程读写，缓存单声道 PCM，播放时再应用左右方位。
+        self._speech_cache: OrderedDict[tuple, tuple[np.ndarray, str]] = OrderedDict()
         self._stop_worker = threading.Event()
         self._worker_thread = threading.Thread(
             target=self._speech_worker_loop,
@@ -767,7 +779,10 @@ class SpeechSynthesizer:
         }
 
     def adjust_rate(self, delta: int) -> int:
-        self.rate_pct = int(np.clip(self.rate_pct + delta, -30, 50))
+        return self.set_rate(self.rate_pct + delta)
+
+    def set_rate(self, rate_pct: int) -> int:
+        self.rate_pct = int(np.clip(rate_pct, self.MIN_RATE_PCT, self.MAX_RATE_PCT))
         self.bus.emit("speech_rate", rate_pct=self.rate_pct)
         return self.rate_pct
 
@@ -792,39 +807,41 @@ class SpeechSynthesizer:
 
     def speak(
         self,
-        text: str,
+        text: str | list[str],
         x_ratio: Optional[float] = None,
         pan: Optional[float] = None,
         interrupt: bool = False,
         block: bool = False,
         is_reply: bool = False,
-    ) -> None:
-        clean = _clean_for_speech(text)
-        if not clean:
-            return
+    ) -> bool:
+        parts = text if isinstance(text, list) else [text]
+        clean_parts = [clean for part in parts if (clean := _clean_for_speech(part))]
+        clauses = [clause for part in clean_parts for clause in _split_speech_clauses(part)]
+        if not clauses:
+            return False
         if interrupt:
             self.flush_and_stop()
         gen = self.audio.speech_generation
         final_pan = pan if pan is not None else self.x_ratio_to_pan(x_ratio)
-        clauses = _split_speech_clauses(clean)
-        if not clauses:
-            return
-
         done_event = threading.Event() if block else None
-        self._tts_queue.put(
-            {
-                "full_text": clean,
-                "clauses": clauses,
-                "pan": final_pan,
-                "generation": gen,
-                "is_reply": is_reply,
-                "done_event": done_event,
-            }
-        )
-        if block and done_event is not None:
-            done_event.wait(timeout=120.0)
-            if gen == self.audio.speech_generation:
-                self.audio.wait_until_speech_done(timeout=120.0)
+        job = {
+            "full_text": "".join(clean_parts),
+            "clauses": clauses,
+            "pan": final_pan,
+            "generation": gen,
+            "is_reply": is_reply,
+            "done_event": done_event,
+            "all_clauses_queued": False,
+        }
+        self._tts_queue.put(job)
+        if done_event is None:
+            return True
+        if not done_event.wait(timeout=120.0) or not job["all_clauses_queued"]:
+            return False
+        if gen != self.audio.speech_generation:
+            return False
+        self.audio.wait_until_speech_done(timeout=120.0)
+        return gen == self.audio.speech_generation and not self.audio.is_speaking
 
     def speak_async(
         self,
@@ -862,15 +879,25 @@ class SpeechSynthesizer:
 
                 self.bus.emit("speech_text", text=full_text, pan=round(final_pan, 2))
                 merged_chunks: List[np.ndarray] = []
+                queued_clauses = 0
 
-                for idx, clause in enumerate(clauses):
+                for clause in clauses:
                     if gen != self.audio.speech_generation or self._stop_worker.is_set():
                         break
                     t_syn = time.monotonic()
+                    use_sis = self.use_huawei_sis()
+                    cloned_voice = self.sis.active_cloned_voice
+                    cache_key = (
+                        clause, self.audio.sr, self.rate_pct, self.edge_voice,
+                        self.cfg.get("tts.provider", "edge_tts"),
+                        use_sis, self.huawei_property, cloned_voice,
+                    )
+                    cached = self._speech_cache.get(cache_key)
                     used_streamed = False
-                    if self.use_huawei_sis() and not self.sis.active_cloned_voice:
+                    if cached is None and use_sis and not cloned_voice:
                         try:
                             first_chunk_logged = False
+                            mono_chunks: List[np.ndarray] = []
                             def _on_chunk(mono_chunk: np.ndarray) -> None:
                                 nonlocal first_chunk_logged
                                 if gen != self.audio.speech_generation or self._stop_worker.is_set():
@@ -886,6 +913,8 @@ class SpeechSynthesizer:
                                 )
                                 if ok:
                                     merged_chunks.append(stereo)
+                                    if len(clause) <= 80:
+                                        mono_chunks.append(mono_chunk)
                                     first_chunk_logged = True
 
                             self.sis.stream_rtts_pcm(
@@ -897,6 +926,8 @@ class SpeechSynthesizer:
                             )
                             self._active_backend = "huawei_rtts"
                             used_streamed = first_chunk_logged
+                            if mono_chunks and gen == self.audio.speech_generation:
+                                self._cache_speech(cache_key, np.concatenate(mono_chunks))
                             logger.info(
                                 "语音合成完成 [华为云 RTTS · %s] 耗时=%.2fs 字数=%d",
                                 self.voice_display_name(),
@@ -907,7 +938,12 @@ class SpeechSynthesizer:
                             logger.warning("华为云 RTTS 流式合成异常，平滑转华为云短合成/保底: %s", exc)
 
                     if not used_streamed:
-                        mono = self._synthesize_mono(clause)
+                        ok = False
+                        if cached is None:
+                            mono = self._synthesize_mono(clause)
+                        else:
+                            mono, self._active_backend = cached
+                            self._speech_cache.move_to_end(cache_key)
                         if gen != self.audio.speech_generation:
                             break
                         if mono is not None and len(mono) > 0:
@@ -922,13 +958,21 @@ class SpeechSynthesizer:
                             )
                             if ok:
                                 merged_chunks.append(stereo)
+                                if cached is None:
+                                    self._cache_speech(cache_key, mono)
                             logger.info(
-                                "语音合成完成 [%s] 耗时=%.2fs 字数=%d",
+                                "语音%s [%s] 耗时=%.2fs 字数=%d",
+                                "缓存命中" if cached is not None else "合成完成",
                                 self._active_backend,
                                 time.monotonic() - t_syn,
                                 len(clause),
                             )
+                        if ok:
+                            queued_clauses += 1
+                    else:
+                        queued_clauses += 1
 
+                job["all_clauses_queued"] = queued_clauses == len(clauses)
                 if is_reply and len(clauses) > 1 and merged_chunks and gen == self.audio.speech_generation:
                     self.audio.set_last_reply(full_text, final_pan, merged_chunks)
                 self.bus.emit("engine_status", tts=self.status_label())
@@ -937,6 +981,13 @@ class SpeechSynthesizer:
             finally:
                 if done_ev is not None:
                     done_ev.set()
+
+    def _cache_speech(self, key: tuple, pcm: np.ndarray) -> None:
+        if self.rate_pct != key[2] or len(key[0]) > 80 or len(pcm) > 10 * self.audio.sr:
+            return
+        self._speech_cache[key] = (pcm, self._active_backend)
+        if len(self._speech_cache) > 24:
+            self._speech_cache.popitem(last=False)
 
     def stop(self) -> None:
         self._stop_worker.set()

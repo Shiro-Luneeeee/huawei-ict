@@ -1,6 +1,16 @@
 # 声伴 · Shengban
 
-面向视障群体的 Windows 本地优先语音交互与桌面操作助手。
+面向视障群体的三端辅助产品：浏览器插件、Windows 桌面应用与嵌入式终端。本仓库现阶段开发前两端，并为嵌入式终端预留独立位置与集成边界。
+
+## 三端架构与当前范围
+
+| 端 | 代码位置 | 职责 | 当前状态 |
+| :--- | :--- | :--- | :--- |
+| 浏览器插件 | `browser_ext/` | 读取网页 DOM、去噪、分区编号及执行网页操作 | 已有实现，继续开发与验收 |
+| Windows 桌面应用 | `app/`、`run_shengban.bat` | 语音交互、任务调度、桌面操作、安全确认和反馈 | 已有实现，继续开发与验收 |
+| 嵌入式终端 | `embedded/` | 预留独立硬件端及与桌面应用的集成入口 | 尚未实现，硬件、连接方式及协议待定 |
+
+目前浏览器插件与桌面应用通过本机 WebSocket 通信（默认 `ws://127.0.0.1:18765`）。桌面应用内部的 MCP 子进程通过 Windows 命名管道通信；这不是嵌入式终端的通信协议。详见 [嵌入式端预留说明](embedded/README.md)。
 
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-181817)](#快速上手)
 [![python](https://img.shields.io/badge/python-3.11%2B-4A5E52)](#快速上手)
@@ -13,7 +23,7 @@
 
 - **五拍声震与双耳方位**：以物理建模低频声波还原收声轻震、呼吸慢震、毫秒打断、敏感双震与核验单/长震五类反馈，配合等功率双耳声场定位，用听觉感知窗口左右结构。
 - **协议、结构化控件与视觉协同**：对外暴露 5 组标准 stdio MCP 服务（44 项工具）与 7 套领域 `SKILL.md`；对内按软件开放程度执行四级自适应路径——能走明文/协议直达的不碰界面，封闭客户端优先走 Windows UIA 控件树与焦点回读键盘导航，全局看屏与自绘区域由 OCR / Computer Use 视觉协同核验与兜底，并加装 3 次盲操作硬熔断。
-- **代码级安全门与一键反悔**：付款结算、改写/删除文件、对外发消息等敏感操作在本地命名管道层硬拦截，逐项念清并双震待确认后方才放行；文档改写前自动保存快照，空闲连按两下 `Esc` 按字节还原。
+- **敏感操作语音警告与撤回**：敏感操作先暂停并发出双震，随后语音播报「敏感操作警告」、操作对象及已知细节。播报结束后按 `Enter` 确认，按 `Esc` 或超时取消。文档改写前自动保存快照，空闲时连按两下 `Esc` 可以撤回。
 - **本地优先 + 华为云热大脑**：默认本机即可运行（`faster-whisper` 语音识别 + `Edge-TTS` 自然人声 + `RapidOCR`）；配置华为云凭证后可一键切入热常驻 `CodeArts CLI` 大脑、华为云 SIS 语音与华为云 OCR。
 
 ---
@@ -25,7 +35,8 @@
 环境要求 Windows 10 / 11 x64、Python 3.11+：
 
 ```powershell
-pip install -r requirements.txt
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ### 2. 启动主程序与浏览器扩展
@@ -33,9 +44,9 @@ pip install -r requirements.txt
 - **启动声伴主程序**：双击 `run_shengban.bat`，或终端运行：
 
 ```powershell
-python -m app.main              # 标准启动（含监控浮条）
-python -m app.main --headless   # 纯后台无界面盲操
-python -m app.main --demo-buzz  # 试听全部 6 种低频声震与双耳定位
+.\.venv\Scripts\python.exe -m app.main              # 标准启动（含桌面窗口）
+.\.venv\Scripts\python.exe -m app.main --headless   # 纯后台无界面盲操
+.\.venv\Scripts\python.exe -m app.main --demo-buzz  # 试听全部 6 种低频声震与双耳定位
 ```
 
 - **安装网页去噪编号扩展**：双击 `scripts\install_browser_ext.bat`（或在 Chrome / Edge 扩展管理页开启「开发者模式」→「加载已解压的扩展程序」→ 选择 `browser_ext` 目录）。
@@ -57,6 +68,10 @@ python -m app.main --demo-buzz  # 试听全部 6 种低频声震与双耳定位
 ---
 
 ## 华为云配置
+
+CodeArts CLI 是独立程序，`pip install -r requirements.txt` 只安装 Python 依赖，不会安装它。程序会优先查找项目内 `.local-tools/codearts/bin/codearts.exe`，再查找常见用户目录和 PATH。未找到 CLI 时仍可使用本地任务流程。
+
+要将 CLI 安装到本项目所在的 D 盘，可在 PowerShell 中运行 `./scripts/install_codearts_d.ps1`；随后重启声伴。该脚本从华为云官方发布地址下载 Windows x64 安装包，不改动 Python 虚拟环境。CLI 还需要有效的华为云授权和可用的云端服务。
 
 1. 复制 `.env.example` 为 `.env`，填入 `CODEARTS_CLI_AK` / `CODEARTS_CLI_SK` 与华为云 `HUAWEI_CLOUD_AK` / `HUAWEI_CLOUD_SK` / `HUAWEI_CLOUD_PROJECT_ID`。
 2. 首次接入 `CodeArts CLI` 时运行 `scripts\trust_codearts_folder.bat` 完成工作目录信任与账号校验。
@@ -80,6 +95,7 @@ python -m app.main --demo-buzz  # 试听全部 6 种低频声震与双耳定位
 ├── .env.example              # 华为云与 CodeArts CLI 凭证模板
 ├── requirements.txt          # Python 运行依赖
 ├── app/                      # 主程序源码（core / input / feedback / safety / brain / mcp_hub / mcp_servers / actuators / ui）
+├── embedded/                 # 嵌入式终端预留位置与集成边界（暂无固件实现）
 ├── skills/                   # 7 大领域标准作业规程 (SKILL.md)
 ├── browser_ext/              # Chrome / Edge Manifest V3 网页去噪编号扩展
 ├── demo_files/               # 办公核算、文档汇总与网购演示测试资产

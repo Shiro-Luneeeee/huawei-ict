@@ -654,7 +654,7 @@ def _get_standalone_services() -> Dict[str, Any]:
                     return True
                 return False
 
-        gate = _StandaloneConfirmGate(bus, lambda _s, _p: None, timeout_sec=1.0)
+        gate = _StandaloneConfirmGate(bus, lambda _s, _p: False, timeout_sec=1.0)
         snaps = SnapshotManager(cfg.get("safety.snapshot_dir", "data/snapshots"), bus)
         ocr = OCREngine(cfg)
         office = OfficeController(cfg, gate, snaps)

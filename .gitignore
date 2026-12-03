@@ -20,6 +20,7 @@ scripts/_summarizer_ctx/
 **/__pycache__/
 *.py[cod]
 logs/
+.local-tools/
 data/_verify_chrome_profile/
 data/_verify_v2_profile/
 data/_edge_ext_profile/

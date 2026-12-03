@@ -27,13 +27,14 @@ class PendingConfirmation:
     pan: float = 0.0
     event: threading.Event = field(default_factory=threading.Event)
     approved: Optional[bool] = None
+    warning_played: bool = False
 
 
 class ConfirmGate:
     def __init__(
         self,
         event_bus: EventBus,
-        on_trigger_feedback: Callable[[str, float], None],
+        on_trigger_feedback: Callable[[str, float], bool],
         timeout_sec: float = 45.0,
     ) -> None:
         self.bus = event_bus
@@ -90,13 +91,20 @@ class ConfirmGate:
             details=req.details,
         )
 
-        # 触发有力双震 + 平缓朗读确认对象
+        # 先播放警告，播报完成后才开始接受确认和计时。
+        warning_played = False
         try:
-            self.on_trigger_feedback(clean_summary, pan)
+            warning_played = self.on_trigger_feedback(clean_summary, pan)
         except Exception as exc:
             logger.error("敏感拦截声震播报回调异常: %s", exc)
 
-        # 挂起等待用户按 Enter / Esc 或语音确认
+        with self._lock:
+            if self._pending is req and warning_played and not req.event.is_set():
+                req.warning_played = True
+            elif not req.event.is_set():
+                req.approved = False
+                req.event.set()
+
         signaled = req.event.wait(timeout=self.timeout_sec)
 
         with self._lock:
@@ -116,7 +124,7 @@ class ConfirmGate:
     def resolve(self, approved: bool) -> bool:
         with self._lock:
             req = self._pending
-            if req is None:
+            if req is None or req.event.is_set() or (approved and not req.warning_played):
                 return False
             req.approved = approved
             req.event.set()

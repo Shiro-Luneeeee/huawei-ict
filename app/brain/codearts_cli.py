@@ -280,11 +280,11 @@ class CodeArtsCLIClient:
             return False
 
     def _parse_model_pair(self) -> Dict[str, str]:
-        raw = str(self.cfg.get("brain.codearts_model", "huaweicloud-maas/deepseek-v4.1-flash") or "").strip()
+        raw = str(self.cfg.get("brain.codearts_model", "huaweicloud-maas/deepseek-v4.1-flash-1017") or "").strip()
         if "/" in raw:
             prov, mid = raw.split("/", 1)
             return {"providerID": prov.strip(), "modelID": mid.strip()}
-        return {"providerID": "huaweicloud-maas", "modelID": raw or "deepseek-v4.1-flash"}
+        return {"providerID": "huaweicloud-maas", "modelID": raw or "deepseek-v4.1-flash-1017"}
 
     def _build_env(self) -> Dict[str, str]:
         env = os.environ.copy()
@@ -472,7 +472,7 @@ class CodeArtsCLIClient:
 
     def status_label(self) -> str:
         if not self.is_installed:
-            return "未安装 CLI"
+            return "未找到 CodeArts CLI（当前使用本地任务模式）"
         if not self.cfg.has_codearts_auth:
             return "CLI 已安装（待填 AK/SK，当前本地直连）"
         if not self._serve_disabled and self._is_port_open(self._serve_port):

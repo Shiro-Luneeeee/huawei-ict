@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>声伴 · 实时声震监控台</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;600;700&display=swap');
-
   @font-face {
     font-family: 'ShengbanLatin';
     src: local('Cormorant Garamond'), local('Georgia'), serif;
@@ -369,6 +367,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 10px;
     font-size: 12px;
     color: var(--ink-sub);
@@ -394,7 +393,30 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+  }
+
+  .speech-rate {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-main);
+  }
+
+  .speech-rate input {
+    width: 106px;
+    accent-color: var(--pine);
+  }
+
+  .speech-rate input:focus-visible {
+    outline: 2px solid var(--pine);
+    outline-offset: 3px;
+  }
+
+  .speech-rate output {
+    min-width: 4ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .drawer {
@@ -552,7 +574,12 @@
   <div class="live-bar" id="liveBar"></div>
 
   <div class="foot-strip">
-    <button class="drawer-toggle" id="drawerBtn" onclick="toggleDrawer()">▸ 事件与分区</button>
+    <button class="drawer-toggle" id="drawerBtn" onclick="toggleDrawer()">▾ 收起事件与分区</button>
+    <div class="speech-rate">
+      <label for="speechRate">播报语速</label>
+      <input id="speechRate" type="range" step="1" disabled>
+      <output id="speechRateValue" for="speechRate" aria-live="off">—</output>
+    </div>
     <div class="quick-bar">
       <button class="icon-btn" onclick="callApi('demo_haptics')">试听嗡嗡声</button>
       <button class="icon-btn" onclick="callApi('undo_snapshot')">撤回快照</button>
@@ -561,7 +588,7 @@
     </div>
   </div>
 
-  <div class="drawer" id="drawer">
+  <div class="drawer open" id="drawer">
     <div class="drawer-grid">
       <div>
         <div class="panel-title"><span>流式事件与播报记录</span><span id="asrLabel">本地识别</span></div>
@@ -698,6 +725,45 @@
     }
   }
 
+  const speechRate = document.getElementById('speechRate');
+  const speechRateValue = document.getElementById('speechRateValue');
+
+  function renderSpeechRate(rate) {
+    speechRate.value = rate;
+    const label = `${100 + Number(rate)}%`;
+    speechRateValue.textContent = label;
+    speechRate.setAttribute('aria-valuetext', label);
+  }
+
+  let confirmedSpeechRate;
+  let speechRateUpdatePending = false;
+  window.addEventListener('pywebviewready', async () => {
+    const settings = await window.pywebview.api.get_speech_rate();
+    speechRate.min = settings.min;
+    speechRate.max = settings.max;
+    confirmedSpeechRate = settings.rate_pct;
+    renderSpeechRate(confirmedSpeechRate);
+    speechRate.disabled = false;
+  });
+
+  speechRate.addEventListener('input', () => renderSpeechRate(speechRate.value));
+  speechRate.addEventListener('change', async () => {
+    if (speechRateUpdatePending) return;
+    speechRateUpdatePending = true;
+    try {
+      let desiredRate;
+      do {
+        desiredRate = Number(speechRate.value);
+        confirmedSpeechRate = await window.pywebview.api.set_speech_rate(desiredRate);
+      } while (Number(speechRate.value) !== desiredRate);
+    } catch (err) {
+      console.error('设置播报语速失败', err);
+    } finally {
+      speechRateUpdatePending = false;
+      renderSpeechRate(confirmedSpeechRate);
+    }
+  });
+
   function runCmd(text) {
     callApi('submit_text', text);
   }
@@ -719,6 +785,10 @@
     if (!ev || !ev.kind) return;
     const p = ev.payload || {};
     switch (ev.kind) {
+      case 'speech_rate':
+        confirmedSpeechRate = p.rate_pct;
+        if (!speechRateUpdatePending && !speechRate.disabled) renderSpeechRate(confirmedSpeechRate);
+        break;
       case 'system_ready':
         document.getElementById('cliText').textContent = _stripEmojiStr(p.cli_status || '已就绪');
         document.getElementById('snapLabel').textContent = `快照 ${p.snapshots || 0}`;

@@ -64,6 +64,7 @@ class AppConfig:
             return str(Path(cfg_exe).resolve())
 
         candidates = [
+            APP_ROOT / ".local-tools" / "codearts" / "bin" / "codearts.exe",  # D 盘项目本地安装
             APP_ROOT / "bin" / "codearts.exe",  # 未来 U 盘随身内置目录
             Path.home() / ".codeartsdoer" / "installers" / "bin" / "codearts.exe",
             Path.home() / ".codeartsdoer" / "installers" / "codearts.cmd",

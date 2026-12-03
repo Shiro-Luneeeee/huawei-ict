@@ -9,6 +9,10 @@ echo ============================================================
 for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
   if not "%%B"=="" set "%%A=%%B"
 )
-"%USERPROFILE%\.codeartsdoer\installers\bin\codearts.exe" "%CD%"
+if exist "%CD%\.local-tools\codearts\bin\codearts.exe" (
+  "%CD%\.local-tools\codearts\bin\codearts.exe" "%CD%"
+) else (
+  "%USERPROFILE%\.codeartsdoer\installers\bin\codearts.exe" "%CD%"
+)
 popd
 pause

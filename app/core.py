@@ -234,14 +234,19 @@ class ShengbanCore:
     # ------------------------------------------------------------------
     # 五节点反馈核心回调
     # ------------------------------------------------------------------
-    def _on_sensitive_feedback(self, summary: str, pan: float) -> None:
-        """节点 04：暂停呼吸慢震 -> 播放有力双震 -> 自然平和地确认敏感操作。"""
+    def _on_sensitive_feedback(self, summary: str, pan: float) -> bool:
+        """节点 04：双震并播报敏感操作，返回警告是否播完。"""
         self.audio.stop_wait_pulse()
         self.tts.flush_and_stop()
         self.audio.play_haptic(HapticPattern.SENSITIVE_DOUBLE, pan=pan)
         time.sleep(0.42)
-        prompt = f"注意一下哦，{summary}。确认的话按一下回车，不想执行按退出键就行。"
-        self.tts.speak(prompt, pan=pan, interrupt=False, block=False)
+        action = summary.rstrip("。！？")
+        prompt = [
+            "敏感操作警告。",
+            action,
+            "这项操作已暂停。提示结束后按回车确认，或按 Escape 键取消。",
+        ]
+        return self.tts.speak(prompt, pan=pan, block=True)
 
     def _on_stage_progress(self, stage_text: str) -> None:
         """节点 02：实时更新内部进度文本 + 推送 HUD + 给 CLI 看门狗续命。"""
@@ -379,7 +384,7 @@ class ShengbanCore:
         # 若当前正处于敏感双震等待确认态，用户也支持直接语音说“确认/取消”
         if self.confirm_gate.is_pending:
             self.audio.stop_wait_pulse()
-            if any(k in text for k in ("确认", "放行", "同意", "好的", "执行", "写吧")):
+            if text.strip(" 。！？!？，,、") in {"确认", "确认执行", "确认放行"}:
                 self.on_confirm_accept()
             else:
                 self.on_interrupt()
@@ -691,11 +696,9 @@ class ShengbanCore:
 
     def on_confirm_accept(self) -> None:
         """节点 04（按下 Enter）：放行当前挂起的敏感动作。"""
-        if self.confirm_gate.is_pending:
-            self.tts.flush_and_stop()
+        if self.confirm_gate.resolve(True):
             self.audio.play_haptic(HapticPattern.RECEIVED_CHIME, pan=0.0)
             self.audio.start_wait_pulse()
-            self.confirm_gate.resolve(True)
 
     def on_undo_snapshot(self) -> None:
         """双击 Esc：回滚最近一条文件/网页/窗口状态快照并核验播报。"""

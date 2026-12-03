@@ -34,6 +34,13 @@ class _HudJsApi:
     def resize_hud(self, expanded: bool) -> None:
         self.hud.set_expanded(bool(expanded))
 
+    def get_speech_rate(self) -> dict[str, int]:
+        tts = self.core.tts
+        return {"rate_pct": tts.rate_pct, "min": tts.MIN_RATE_PCT, "max": tts.MAX_RATE_PCT}
+
+    def set_speech_rate(self, rate_pct: int) -> int:
+        return self.core.tts.set_rate(int(rate_pct))
+
     def demo_haptics(self, _=None) -> None:
         self.core.demo_haptic_showcase()
 
@@ -60,7 +67,7 @@ class MonitorHUD:
         self.core = core
         self._window = None
         self._visible = True
-        self._expanded = False
+        self._expanded = True
         self._ready = False
         self._pending_events: list[dict] = []
         self._lock = threading.Lock()
@@ -132,19 +139,20 @@ class MonitorHUD:
         html_path = Path(__file__).resolve().parent / "hud.html"
         sw = ctypes.windll.user32.GetSystemMetrics(0)
         sh = ctypes.windll.user32.GetSystemMetrics(1)
-        x = max(20, (sw - HUD_WIDTH) // 2)
-        y = max(40, sh - HUD_COMPACT_HEIGHT - 56)
+        initial_height = HUD_EXPANDED_HEIGHT
+        x = max(0, (sw - HUD_WIDTH) // 2)
+        y = max(0, (sh - initial_height) // 2)
 
         api = _HudJsApi(self.core, self)
         self._window = webview.create_window(
             title="声伴 · 声震监控台",
             url=html_path.as_uri(),
             width=HUD_WIDTH,
-            height=HUD_COMPACT_HEIGHT,
+            height=initial_height,
             x=x,
             y=y,
-            resizable=False,
-            frameless=True,
+            resizable=True,
+            frameless=False,
             easy_drag=False,
             on_top=True,
             background_color="#F7F7F5",
@@ -153,6 +161,7 @@ class MonitorHUD:
 
         def _on_loaded():
             self._ready = True
+            logger.info("桌面窗口内容已加载")
             with self._lock:
                 queued = list(self._pending_events)
                 self._pending_events.clear()
@@ -160,4 +169,5 @@ class MonitorHUD:
                 self._push_js(item)
 
         self._window.events.loaded += _on_loaded
+        logger.info("正在显示桌面窗口: %s x %s at (%s, %s)", HUD_WIDTH, initial_height, x, y)
         webview.start(debug=False)

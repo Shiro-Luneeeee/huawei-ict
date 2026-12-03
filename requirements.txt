@@ -1,6 +1,9 @@
 # Core voice, audio & ASR/TTS
 faster-whisper>=1.1.0
 ctranslate2>=4.5.0
+# Windows GPU ASR runtime (CUDA 12). Versions pinned to published Windows wheels.
+nvidia-cublas-cu12==12.9.2.10; sys_platform == "win32" and platform_machine == "AMD64"
+nvidia-cudnn-cu12==9.28.1.4; sys_platform == "win32" and platform_machine == "AMD64"
 av>=14.0.0
 edge-tts>=7.0.0
 sounddevice>=0.5.0
@@ -33,3 +36,7 @@ zhconv>=1.4.3
 PyYAML>=6.0.2
 python-dotenv>=1.0.1
 pywebview>=5.3
+
+# Verification scripts (browser automation and audio resampling)
+playwright>=1.49.1
+scipy>=1.14.1
