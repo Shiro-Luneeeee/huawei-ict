@@ -511,8 +511,30 @@
     background: #FCFCFA;
   }
 
+  .demo-panel {
+    padding: 8px 14px 10px;
+    border-top: 1px solid var(--line-hair);
+    background: var(--amber-bg);
+  }
+
+  .demo-panel p {
+    color: var(--ink-sub);
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  #testModeToggle[aria-expanded="true"] {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: var(--amber-bg);
+  }
+
+  #testModeToggle:focus-visible {
+    outline: 2px solid var(--pine);
+    outline-offset: 2px;
+  }
+
   .demo-row {
-    margin-top: 8px;
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
@@ -581,12 +603,24 @@
       <output id="speechRateValue" for="speechRate" aria-live="off">—</output>
     </div>
     <div class="quick-bar">
-      <button class="icon-btn" onclick="callApi('demo_haptics')">试听嗡嗡声</button>
+      <button class="icon-btn" id="testModeToggle" type="button" aria-expanded="false" aria-controls="testPanel">进入测试模式</button>
       <button class="icon-btn" onclick="callApi('undo_snapshot')">撤回快照</button>
       <button class="icon-btn" onclick="callApi('privacy_help')">脱敏截图</button>
       <button class="icon-btn" onclick="callApi('interrupt')">急停</button>
     </div>
   </div>
+
+  <section class="demo-panel" id="testPanel" aria-label="测试场景" hidden>
+    <p>点击场景开始测试。测试会执行对应的操作。</p>
+    <div class="demo-row">
+      <button class="icon-btn" type="button" onclick="runCmd('核对3月份报销表里差旅费总额并写进月度汇总结尾')">场景一 · 查表写汇总</button>
+      <button class="icon-btn" type="button" onclick="runCmd('打开测试购物页')">场景二 · 开购物测试页</button>
+      <button class="icon-btn" type="button" onclick="runCmd('扫描网页去广告')">场景二 · 去噪编号</button>
+      <button class="icon-btn" type="button" onclick="runCmd('找工作群报名表')">场景三 · 找群报名表</button>
+      <button class="icon-btn" type="button" onclick="runCmd('识别当前窗口')">场景三 · 识别窗口</button>
+      <button class="icon-btn" type="button" onclick="callApi('demo_haptics')">试听声震</button>
+    </div>
+  </section>
 
   <div class="drawer open" id="drawer">
     <div class="drawer-grid">
@@ -602,16 +636,8 @@
       </div>
     </div>
 
-    <div class="demo-row">
-      <button class="icon-btn" onclick="runCmd('核对3月份报销表里差旅费总额并写进月度汇总结尾')">场景一 · 查表写汇总</button>
-      <button class="icon-btn" onclick="runCmd('打开测试购物页')">场景二 · 开购物测试页</button>
-      <button class="icon-btn" onclick="runCmd('扫描网页去广告')">场景二 · 去噪编号</button>
-      <button class="icon-btn" onclick="runCmd('找工作群报名表')">场景三 · 找群报名表</button>
-      <button class="icon-btn" onclick="runCmd('识别当前窗口')">场景三 · 识别窗口</button>
-    </div>
-
     <div class="cmd-row">
-      <input class="cmd-input" id="cmdInput" type="text" placeholder="也可在此输入文字模拟语音指令，按回车执行" />
+      <input class="cmd-input" id="cmdInput" type="text" placeholder="输入指令，按回车执行" />
       <button class="icon-btn primary" onclick="submitInput()">发送指令</button>
     </div>
   </div>
@@ -724,6 +750,15 @@
       window.pywebview.api[name](arg);
     }
   }
+
+  const testModeToggle = document.getElementById('testModeToggle');
+  const testPanel = document.getElementById('testPanel');
+  testModeToggle.addEventListener('click', () => {
+    const enabled = testPanel.hidden;
+    testPanel.hidden = !enabled;
+    testModeToggle.setAttribute('aria-expanded', String(enabled));
+    testModeToggle.textContent = enabled ? '退出测试模式' : '进入测试模式';
+  });
 
   const speechRate = document.getElementById('speechRate');
   const speechRateValue = document.getElementById('speechRateValue');

@@ -52,5 +52,17 @@
         "role": "article"
       }
     ]
+  },
+  "sililuneee.nexus": {
+    "domain": "sililuneee.nexus",
+    "updated_at": "2026-12-03 04:29:27",
+    "zones": [
+      {
+        "zone_id": 1,
+        "label": "主内容区",
+        "selector": "main.scroll-stage",
+        "role": "list"
+      }
+    ]
   }
 }
